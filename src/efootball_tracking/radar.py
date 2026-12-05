@@ -38,7 +38,8 @@ MERGE_DIST = 4         # px; same-team detections closer than this are one disc
 # Every dot has a white rim; the 3D scene seen through the panel does not.
 RIM_RADII = (4.0, 5.5)
 RIM_MIN_WHITE = 0.12   # real dots 0.5-0.7 (occluded ~0.2), scene blobs ~0
-SELECTED_RADIUS = 8    # px; cyan blobs this close to the selection ring are its dot
+SELECTED_RADIUS = 4.5  # px; cyan blobs this close to the ring centre are its dot
+SELECTED_RING_RADIUS = 5.5  # px, measured on labelled frames (ring spans ~4-6.5)
 
 
 @dataclass(frozen=True)
@@ -118,8 +119,12 @@ def _merge_close(dots: list[Dot]) -> list[Dot]:
     return out
 
 
-def _ring(hsv: np.ndarray, ranges, kind: str) -> Dot | None:
-    """Centre of a ring marker (ball, selected player): one per frame at most."""
+def _ring(hsv: np.ndarray, ranges, kind: str, radius: float | None = None) -> Dot | None:
+    """Centre of a ring marker (ball, selected player): one per frame at most.
+
+    With a known radius the centre is fitted to the ring, so it stays right
+    when part of the ring is covered (the ball marker over the selection ring).
+    """
     ys, xs = np.nonzero(_mask(hsv, ranges))
     if len(xs) < 6:
         return None
@@ -127,7 +132,22 @@ def _ring(hsv: np.ndarray, ranges, kind: str) -> Dot | None:
     near = (xs - cx) ** 2 + (ys - cy) ** 2 <= 10 ** 2
     if near.sum() < 6:
         return None
-    return Dot(kind, float(xs[near].mean()), float(ys[near].mean()), int(near.sum()))
+    xs, ys = xs[near], ys[near]
+    cx, cy = float(xs.mean()), float(ys.mean())
+    if radius is not None:
+        cx, cy = _fit_centre(xs, ys, cx, cy, radius)
+    return Dot(kind, cx, cy, len(xs))
+
+
+def _fit_centre(xs, ys, cx, cy, radius, search=4.0, step=0.25, tol=1.25):
+    """Centre near (cx, cy) with the most ring pixels at `radius` from it."""
+    offs = np.arange(-search, search + step / 2, step)
+    gx, gy = np.meshgrid(cx + offs, cy + offs)
+    d = np.hypot(xs[None, None, :] - gx[..., None], ys[None, None, :] - gy[..., None])
+    score = (np.abs(d - radius) <= tol).sum(axis=2).astype(float)
+    score -= 1e-3 * np.hypot(gx - cx, gy - cy)  # ties: stay near the centroid
+    iy, ix = np.unravel_index(np.argmax(score), score.shape)
+    return float(gx[iy, ix]), float(gy[iy, ix])
 
 
 _dist = np.hypot(*np.mgrid[-6:7, -6:7])
@@ -148,7 +168,7 @@ def detect(crop_bgr: np.ndarray) -> list[Dot]:
     hsv = cv2.cvtColor(crop_bgr, cv2.COLOR_BGR2HSV)
     dots = [d for kind in TEAM_HSV for d in _team_dots(hsv, kind)
             if _rim_white(hsv, d.x, d.y) >= RIM_MIN_WHITE]
-    selected = _ring(hsv, SELECTED_HSV, "selected")
+    selected = _ring(hsv, SELECTED_HSV, "selected", SELECTED_RING_RADIUS)
     if selected is not None:
         # The ring replaces the rim of the controlled player's dot, and the dot
         # can hide under the ball marker: the ring centre is the player.
@@ -174,7 +194,7 @@ def radar_visible(crop_bgr: np.ndarray, dots: list[Dot]) -> bool:
     x0, y0, x1, y1 = PANEL
     hsv = cv2.cvtColor(crop_bgr[y0:y1, x0:x1], cv2.COLOR_BGR2HSV)
     green = cv2.inRange(hsv, np.array((35, 60, 30), np.uint8), np.array((60, 255, 200), np.uint8))
-    return green.mean() / 255 > 0.6
+    return bool(green.mean() / 255 > 0.6)
 
 
 COLORS = {"cyan": (255, 255, 0), "magenta": (255, 0, 255), "ball": (0, 255, 255),
@@ -186,7 +206,7 @@ def draw(crop_bgr: np.ndarray, dots: list[Dot], scale: int = 4) -> np.ndarray:
     """Upscaled crop with detections drawn, for visual checks."""
     img = cv2.resize(crop_bgr, None, fx=scale, fy=scale, interpolation=cv2.INTER_NEAREST)
     for d in dots:
-        c = (int(d.x * scale), int(d.y * scale))
+        c = (int((d.x + 0.5) * scale), int((d.y + 0.5) * scale))
         r = int(RADII.get(d.kind, 4.5) * scale)
         cv2.circle(img, c, r, (0, 0, 0), 3)
         cv2.circle(img, c, r, COLORS[d.kind], 1)

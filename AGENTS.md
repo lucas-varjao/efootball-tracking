@@ -37,3 +37,21 @@ See `README.md` (Portuguese) for the approach and roadmap.
   a tracking problem, not a detection one.
 - Check detection changes visually with `efb-radar snap` on frames that were
   wrong, then rerun `extract` and compare the (cyan, magenta) count table.
+
+## Ground truth (`groundtruth/radar/`, `efb-gt`)
+
+- One JSON per recording, committed; the recordings are not, so the test
+  (`uv run pytest`) skips files whose video is missing. Frame crops and review
+  images are cached in `data/groundtruth/<stem>/`.
+- Every detector change is judged with `uv run efb-gt eval` (false positives,
+  visible dots missed, radar on/off, position error of unoccluded dots).
+  Occluded dots missed are reported but not failures.
+- Label rules: every dot with any part visible is listed at the centre of the
+  full disc; `occluded: true` when less than about half of its fill shows;
+  fully hidden dots only count in `hidden`, so each team adds up to 11. The
+  controlled player has a `selected` entry and a cyan entry at the ring
+  centre, never marked occluded (the ring keeps it visible).
+- New labels: `efb-gt sample` (pre-labels with the detector), review each frame
+  with `efb-gt render` / `efb-gt zoom` (neighbouring frames separate stacked
+  dots), write corrections in the `efb-gt apply` format, then `efb-gt check`.
+- Coordinates: pixel (x, y) has its centre at integer (x, y) of the crop.
