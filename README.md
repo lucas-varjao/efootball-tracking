@@ -21,7 +21,9 @@ Então tudo sai do vídeo da partida, gravado com o OBS e processado depois:
 ## Roadmap
 
 - [x] Gravação: perfil do OBS (`obs/`)
-- [ ] MVP: extrair o radar e obter as posições dos 22 por frame
+- [x] Prova de conceito: detecção dos pontos do radar por frame (`efb-radar`)
+- [ ] MVP: identidade de cada jogador entre frames, recuperando os pontos
+      encobertos, para ter os 22 em todo frame
 - [ ] Posição média e formação de cada time, com e sem bola
 - [ ] Métricas de bloco: altura da linha, largura, compactação, distância entre linhas
 - [ ] Relógio e placar do HUD; descarte de replays e cortes de câmera
@@ -47,3 +49,18 @@ obs/install.sh            # --force para sobrescrever
 Na primeira abertura o OBS pede a tela a compartilhar: escolha o DP-1.
 
 No HUD do jogo, deixe o radar ligado (fica na parte de baixo da tela).
+
+## Extração do radar
+
+Roda no devbox (Python via [uv](https://docs.astral.sh/uv/), ffmpeg com AV1):
+
+```sh
+uv run efb-radar extract data/raw/PARTIDA.mp4 -o data/positions/PARTIDA.parquet \
+    --debug-video data/debug/PARTIDA-radar.mp4
+uv run efb-radar snap data/raw/PARTIDA.mp4 --at 100 -o data/debug/quadro.png
+```
+
+O Parquet tem uma linha por ponto por frame: `frame`, `t` (s), `kind`
+(`cyan`, `magenta`, `ball`, `selected`), posição no radar (`x_px`, `y_px`) e
+no campo em metros (`x_m` 0–105 da esquerda para a direita da tela, `y_m` 0–68
+de cima para baixo). Só entram os frames com o radar na tela.

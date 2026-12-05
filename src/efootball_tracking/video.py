@@ -1,0 +1,52 @@
+"""Frame reading through ffmpeg, cropped at decode time."""
+
+import json
+import subprocess
+from collections.abc import Iterator
+from dataclasses import dataclass
+from fractions import Fraction
+
+import numpy as np
+
+
+@dataclass(frozen=True)
+class Crop:
+    x: int
+    y: int
+    w: int
+    h: int
+
+
+def probe_fps(path: str) -> float:
+    out = subprocess.run(
+        ["ffprobe", "-v", "error", "-select_streams", "v:0",
+         "-show_entries", "stream=avg_frame_rate", "-of", "json", path],
+        check=True, capture_output=True, text=True,
+    ).stdout
+    return float(Fraction(json.loads(out)["streams"][0]["avg_frame_rate"]))
+
+
+def read_frames(path: str, crop: Crop, start: float = 0.0,
+                duration: float | None = None) -> Iterator[np.ndarray]:
+    """Yield BGR frames of the cropped region, one per video frame."""
+    cmd = ["ffmpeg", "-v", "error", "-nostdin"]
+    if start:
+        cmd += ["-ss", f"{start}"]
+    cmd += ["-i", path]
+    if duration is not None:
+        cmd += ["-t", f"{duration}"]
+    cmd += ["-an", "-vf", f"crop={crop.w}:{crop.h}:{crop.x}:{crop.y}",
+            "-f", "rawvideo", "-pix_fmt", "bgr24", "-"]
+    size = crop.w * crop.h * 3
+    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE)
+    assert proc.stdout is not None
+    try:
+        while True:
+            buf = proc.stdout.read(size)
+            if len(buf) < size:
+                break
+            yield np.frombuffer(buf, np.uint8).reshape(crop.h, crop.w, 3)
+    finally:
+        proc.stdout.close()
+        proc.kill()
+        proc.wait()
