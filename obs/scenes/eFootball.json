@@ -1,0 +1,69 @@
+{
+    "name": "eFootball",
+    "current_scene": "Partida",
+    "current_program_scene": "Partida",
+    "scene_order": [
+        { "name": "Partida" }
+    ],
+    "DesktopAudioDevice1": {
+        "id": "pulse_output_capture",
+        "versioned_id": "pulse_output_capture",
+        "name": "Áudio do jogo",
+        "uuid": "9073c6bc-369a-4da2-8c31-cda2970bb415",
+        "settings": { "device_id": "default" },
+        "enabled": true,
+        "mixers": 1,
+        "volume": 1.0,
+        "muted": false
+    },
+    "sources": [
+        {
+            "id": "pipewire-screen-capture-source",
+            "versioned_id": "pipewire-screen-capture-source",
+            "name": "Captura DP-1",
+            "uuid": "cc6611ab-fa22-467b-8d32-38f5ef1e642b",
+            "settings": { "ShowCursor": false },
+            "enabled": true,
+            "mixers": 0
+        },
+        {
+            "id": "scene",
+            "versioned_id": "scene",
+            "name": "Partida",
+            "uuid": "ddedf6aa-ebab-48f9-ab32-77192674d53b",
+            "settings": {
+                "id_counter": 1,
+                "custom_size": false,
+                "items": [
+                    {
+                        "name": "Captura DP-1",
+                        "source_uuid": "cc6611ab-fa22-467b-8d32-38f5ef1e642b",
+                        "id": 1,
+                        "visible": true,
+                        "locked": true,
+                        "pos": { "x": 0.0, "y": 0.0 },
+                        "scale": { "x": 1.0, "y": 1.0 },
+                        "rot": 0.0,
+                        "align": 5,
+                        "bounds_type": 2,
+                        "bounds_align": 0,
+                        "bounds": { "x": 1920.0, "y": 1080.0 },
+                        "crop_left": 0,
+                        "crop_top": 0,
+                        "crop_right": 0,
+                        "crop_bottom": 0,
+                        "scale_filter": "disable",
+                        "blend_method": "default",
+                        "blend_type": "normal"
+                    }
+                ]
+            },
+            "enabled": true,
+            "mixers": 0
+        }
+    ],
+    "groups": [],
+    "transitions": [],
+    "current_transition": "Fade",
+    "transition_duration": 300
+}

@@ -1,0 +1,11 @@
+# Recordings and derived data
+*.mp4
+*.mkv
+*.mov
+data/
+recordings/
+
+# Python
+__pycache__/
+.venv/
+*.egg-info/
