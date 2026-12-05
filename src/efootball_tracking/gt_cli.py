@@ -10,6 +10,7 @@ import cv2
 import pandas as pd
 
 from . import groundtruth as gt
+from . import palette as pal
 from .video import probe_fps
 
 
@@ -38,7 +39,8 @@ def pick_frames(positions: pd.DataFrame, total: int, fps: float, args, rng) -> d
             picks[f] = reason
 
     add(visible, args.uniform, "uniform")
-    odd = counts[(counts.cyan != gt.PLAYERS_PER_TEAM) | (counts.magenta != gt.PLAYERS_PER_TEAM)]
+    odd = counts[(counts[gt.TEAMS[0]] != gt.PLAYERS_PER_TEAM)
+                 | (counts[gt.TEAMS[1]] != gt.PLAYERS_PER_TEAM)]
     add([int(f) for f in odd.index], args.odd, "count!=11")
     add([f for f in range(total) if f not in vis_set], args.no_radar, "no radar")
     window = round(fps / 2)
@@ -55,14 +57,17 @@ def cmd_sample(args) -> None:
     rng = random.Random(args.seed)
     picks = pick_frames(positions, gt.probe_frame_count(args.video), fps, args, rng)
     path = gt.label_path(stem)
-    data = gt.load(stem) if path.exists() else {"video": args.video, "fps": fps, "frames": []}
+    data = gt.load(stem) if path.exists() else {
+        "video": args.video, "fps": fps,
+        "teams": {"a": "? (colour, team; Lucas's if he plays)", "b": "?"}, "frames": []}
     have = {f["frame"] for f in data["frames"]}
+    palette = pal.for_video(args.video)
     for frame, reason in sorted(picks.items()):
         if frame in have:
             continue
         img = gt.grab(args.video, fps, frame, stem)
         data["frames"].append({"frame": frame, "t": round(frame / fps, 3), "reason": reason,
-                               **gt.pre_label(img)})
+                               **gt.pre_label(img, palette)})
     gt.save(stem, data)
     print(f"{len(data['frames'])} frames in {path} ({len(picks)} picked now)")
 
@@ -95,8 +100,8 @@ def apply_corrections(data: dict, text: str) -> list[int]:
     """Apply a review in the reviewers' format; returns the frames touched.
 
     frame N: ok | frame N: then lines `drop i`, `move i -> x,y`, `occluded i`,
-    `visible i`, `add <kind> x,y occluded=<bool>`, `hidden cyan=K magenta=K`,
-    `note: ...`. Indices refer to the frame's dot list before any change.
+    `visible i`, `add <kind> x,y occluded=<bool>`, `hidden a=K b=K`,
+    `radar true|false`, `kind i -> <kind>`, `note: ...`. Indices refer to the frame's dot list before any change.
     """
     frames = {f["frame"]: f for f in data["frames"]}
     touched: list[int] = []
@@ -128,12 +133,22 @@ def apply_corrections(data: dict, text: str) -> list[int]:
             i, xy = rest.split("->")
             x, y = (float(v) for v in xy.split(","))
             dots[int(i)].update(x=x, y=y)
+        elif word == "kind":
+            i, kind = rest.split("->")
+            dots[int(i)]["kind"] = kind.strip()
         elif word in ("occluded", "visible"):
             dots[int(rest)]["occluded"] = word == "occluded"
         elif word == "add":
             kind, xy, occ = rest.split()
             x, y = (float(v) for v in xy.split(","))
             adds.append({"kind": kind, "x": x, "y": y, "occluded": occ.split("=")[1] == "true"})
+        elif word == "radar":
+            cur["radar"] = rest == "true"
+            if cur["radar"]:
+                cur.setdefault("hidden", {t: 0 for t in gt.TEAMS})
+            else:
+                cur.pop("hidden", None)
+                drops.update(range(len(dots)))
         elif word == "hidden":
             cur["hidden"] = {k: int(v) for k, v in (p.split("=") for p in rest.split())}
         elif word == "note:":

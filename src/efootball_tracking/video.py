@@ -27,15 +27,18 @@ def probe_fps(path: str) -> float:
 
 
 def read_frames(path: str, crop: Crop, start: float = 0.0,
-                duration: float | None = None) -> Iterator[np.ndarray]:
-    """Yield BGR frames of the cropped region, one per video frame."""
+                duration: float | None = None, every: int = 1) -> Iterator[np.ndarray]:
+    """Yield BGR frames of the cropped region: frame 0, every, 2*every, ..."""
     cmd = ["ffmpeg", "-v", "error", "-nostdin"]
     if start:
         cmd += ["-ss", f"{start}"]
     cmd += ["-i", path]
     if duration is not None:
         cmd += ["-t", f"{duration}"]
-    cmd += ["-an", "-vf", f"crop={crop.w}:{crop.h}:{crop.x}:{crop.y}",
+    vf = f"crop={crop.w}:{crop.h}:{crop.x}:{crop.y}"
+    if every > 1:
+        vf += f",select=not(mod(n\\,{every}))"
+    cmd += ["-an", "-vf", vf, "-fps_mode", "passthrough",
             "-f", "rawvideo", "-pix_fmt", "bgr24", "-"]
     size = crop.w * crop.h * 3
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE)

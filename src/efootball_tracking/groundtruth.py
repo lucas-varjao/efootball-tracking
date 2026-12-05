@@ -4,6 +4,10 @@ One JSON file per recording in `groundtruth/radar/`. Each labelled frame lists
 every player dot with at least part of it visible, plus how many dots of each
 team are fully hidden, so each team always adds up to 11. Frames without the
 radar on screen are labelled `"radar": false`.
+
+Teams are "a" and "b"; the file's `teams` entry says which is which. The
+detector's "a" is Lucas's team when the selection ring is on screen, otherwise
+arbitrary, so evaluation picks the a/b mapping that fits each recording best.
 """
 
 import json
@@ -14,12 +18,13 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from . import palette as pal
 from . import radar
 from .video import read_frames
 
 GT_DIR = Path("groundtruth/radar")
 CACHE_DIR = Path("data/groundtruth")
-TEAMS = ("cyan", "magenta")
+TEAMS = radar.TEAMS
 KINDS = TEAMS + ("ball", "selected")
 PLAYERS_PER_TEAM = 11
 MATCH_DIST = 3.0  # px: a detection this close to a label is the same dot
@@ -35,8 +40,8 @@ def load(stem: str) -> dict:
 
 def save(stem: str, gt: dict) -> None:
     """Write with one dot per line, so hand edits and diffs stay small."""
-    lines = ["{", f'  "video": {json.dumps(gt["video"])},', f'  "fps": {gt["fps"]},',
-             '  "frames": [']
+    lines = ["{"] + [f"  {json.dumps(k)}: {json.dumps(v)}," for k, v in gt.items() if k != "frames"]
+    lines.append('  "frames": [')
     frames = sorted(gt["frames"], key=lambda f: f["frame"])
     for i, f in enumerate(frames):
         head = {k: v for k, v in f.items() if k != "dots"}
@@ -69,10 +74,10 @@ def probe_frame_count(video: str) -> int:
     return int(out.strip())
 
 
-def pre_label(img: np.ndarray) -> dict:
+def pre_label(img: np.ndarray, palette: pal.Palette) -> dict:
     """Detector output as a starting point for a frame's labels."""
-    dots = radar.detect(img)
-    visible = radar.radar_visible(img, dots)
+    visible = radar.radar_visible(img)
+    dots = radar.detect(img, palette) if visible else []
     entry: dict = {"radar": visible, "reviewed": False, "notes": ""}
     if not visible:
         entry["dots"] = []
@@ -194,12 +199,17 @@ def _match(labels: list[dict], preds: list[radar.Dot]) -> tuple[list, list, list
             [p for j, p in enumerate(preds) if j not in used_p], errs)
 
 
-def evaluate_frame(entry: dict, img: np.ndarray) -> FrameResult:
-    dots = radar.detect(img)
-    visible = radar.radar_visible(img, dots)
+_SWAP = {"a": "b", "b": "a"}
+
+
+def evaluate_frame(entry: dict, visible: bool, dots: list[radar.Dot],
+                   swap: bool = False) -> FrameResult:
+    """Compare one frame's detections with its labels (`swap`: detector a = label b)."""
     res = FrameResult(entry["frame"], visible == entry["radar"])
     if not (visible and entry["radar"]):
         return res
+    if swap:
+        dots = [radar.Dot(_SWAP.get(d.kind, d.kind), d.x, d.y, d.score) for d in dots]
     for kind in KINDS:
         labels = [d for d in entry["dots"] if d["kind"] == kind]
         preds = [d for d in dots if d.kind == kind]
@@ -213,10 +223,24 @@ def evaluate_frame(entry: dict, img: np.ndarray) -> FrameResult:
     return res
 
 
+def _cost(results: list[FrameResult]) -> int:
+    return sum(len(r.fp) + len(r.fn_visible) for r in results)
+
+
 def evaluate(stem: str, reviewed_only: bool = True) -> list[FrameResult]:
+    """Detector against a recording's labels, with the a/b mapping that fits best."""
     gt = load(stem)
-    return [evaluate_frame(f, grab(gt["video"], gt["fps"], f["frame"], stem))
-            for f in gt["frames"] if f["reviewed"] or not reviewed_only]
+    palette = pal.for_video(gt["video"])
+    runs = []
+    for f in gt["frames"]:
+        if not (f["reviewed"] or not reviewed_only):
+            continue
+        img = grab(gt["video"], gt["fps"], f["frame"], stem)
+        visible = radar.radar_visible(img)
+        runs.append((f, visible, radar.detect(img, palette) if visible else []))
+    straight = [evaluate_frame(f, v, d) for f, v, d in runs]
+    swapped = [evaluate_frame(f, v, d, swap=True) for f, v, d in runs]
+    return swapped if _cost(swapped) < _cost(straight) else straight
 
 
 def summarize(results: list[FrameResult]) -> dict:

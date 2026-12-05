@@ -1,12 +1,19 @@
 """Player and ball detection on the eFootball HUD radar (minimap).
 
-The radar is a translucent panel at the bottom centre of the screen. Players
-are opaque discs with a white rim, cyan for one team and magenta for the
-other; the ball is a yellow dot inside a dashed yellow ring. All geometry
-below is for a 1920x1080 capture.
+The radar is a translucent panel at the bottom centre of the screen with the
+pitch drawn on it. Players are opaque discs, ~10 px across, filled with a
+colour taken from their team's kit and edged by a light rim; the colours change
+from match to match. The ball is a yellow dot inside a dashed yellow ring, and
+the player Lucas controls has a cyan ring around his dot; those two never
+change. All geometry below is for a 1920x1080 capture.
+
+Dots are found by shape: every dot's rim is much brighter than the panel just
+outside it, whatever its fill. The team comes from the fill colour, matched
+against the match's palette (see `palette.py`).
 """
 
 from dataclasses import dataclass
+from importlib import resources
 
 import cv2
 import numpy as np
@@ -17,39 +24,173 @@ from .video import Crop
 RADAR_CROP = Crop(x=815, y=860, w=290, h=180)
 # Radar panel inside the crop (x0, y0, x1, y1): detections outside are ignored,
 # the 3D scene shows at full brightness there.
-PANEL = (10, 10, 280, 172)
-# Pitch touchlines/goal lines inside the crop, in pixels (x0, y0, x1, y1).
-PITCH = (13.0, 13.0, 276.5, 168.0)
+PANEL = (10, 10, 281, 172)
+# Dot centres are searched inside the panel and, beyond its edge, only around
+# the corner flags (a corner taker's dot sticks out of the panel there).
+CORNER_FLAG_R = 9.0
+# Pitch lines drawn on the radar (touchlines, goal lines), crop pixels.
+PITCH = (14.0, 13.0, 277.0, 168.0)
 PITCH_M = (105.0, 68.0)
 
-# OpenCV HSV ranges (H 0-179). Measured on the 2026-12-05 recording.
-TEAM_HSV = {
-    "cyan": [((95, 110, 120), (106, 255, 255))],
-    "magenta": [((158, 110, 100), (179, 255, 255)), ((0, 110, 100), (6, 255, 255))],
-}
-# Ring around the player Lucas controls: a lighter, greener cyan than the dots.
-SELECTED_HSV = [((85, 170, 190), (94, 255, 255))]
-BALL_HSV = [((18, 140, 150), (34, 255, 255))]
+TEAMS = ("a", "b")  # "a": Lucas's team (the one with the selection ring)
 
-MIN_DOT_AREA = 6       # px; smaller blobs are rim fragments or noise
-PEAK_MIN_DIST = 2.5    # px from the blob edge for a disc centre (fill radius ~3.5)
-PEAK_MIN_SEP = 6       # px between two disc centres in one blob
-MERGE_DIST = 4         # px; same-team detections closer than this are one disc
-# Every dot has a white rim; the 3D scene seen through the panel does not.
-RIM_RADII = (4.0, 5.5)
-RIM_MIN_WHITE = 0.12   # real dots 0.5-0.7 (occluded ~0.2), scene blobs ~0
-SELECTED_RADIUS = 4.5  # px; cyan blobs this close to the ring centre are its dot
+# Fixed markers. OpenCV HSV (H 0-179).
+SELECTED_HSV = [((85, 170, 190), (94, 255, 255))]
+# Ball: saturated bright yellow. Gold kit dots reach S ~170 / V ~180 and never
+# pass 220 on both; 3/4 of the ball marker's pixels do.
+BALL_HSV = [((18, 220, 220), (34, 255, 255))]
 SELECTED_RING_RADIUS = 5.5  # px, measured on labelled frames (ring spans ~4-6.5)
+SELECTED_RADIUS = 4.5       # px; a dot this close to the ring centre is its own dot
+
+# Rim test: brightness on the rim vs just outside it, in N directions.
+# Measured profiles (all palettes): rim ~165-200 at r 4-4.5, panel ~65-80 at r >= 6.
+RIM_R_IN, RIM_R_OUT = 4.25, 6.25
+RIM_ANGLES = 24
+RIM_MIN_STEP = 40.0     # grey levels: a direction counts when rim - outside exceeds this
+RIM_MIN_FRAC = 0.6      # share of directions that must count
+# Dots touching others (corners, box scrambles) lose rim directions to their
+# neighbours' rims. Weaker candidates are taken only while their team still
+# has fewer than 11 dots, strongest first.
+RIM_WEAK_FRAC = 0.45
+PLAYERS_PER_TEAM = 11
+CROWD_R = 12.0          # px: a weak candidate needs a dot or marker this close
+PEAK_MIN_SEP = 3.0      # px between two candidate centres
+FILL_R = 2.0            # px: the fill colour is averaged inside this radius
+BALL_EXCLUDE = 7.0      # px: candidates this close to the ball are its dashed ring
+#                         (the dot under the ball is covered anyway)
+LINE_SCORE_MIN = 10.0   # radar on screen: ~20+; off: < 5 on the recordings so far
 
 
 @dataclass(frozen=True)
 class Dot:
-    kind: str          # "cyan", "magenta", "ball" or "selected"
-    x: float           # crop pixels
+    kind: str          # "a", "b", "ball" or "selected"
+    x: float           # crop pixels; pixel (x, y) has its centre at integer (x, y)
     y: float
-    area: int
-    merged: int = 1    # >1 when a blob was split into several dots
+    score: float = 1.0  # share of rim directions that passed (1.0 for markers)
 
+
+@dataclass(frozen=True)
+class Candidate:
+    x: float
+    y: float
+    frac: float              # share of rim directions that passed
+    contrast: float          # mean rim - outside step, grey levels
+    fill: np.ndarray         # mean fill colour, CIE Lab (L 0-100)
+
+
+# --- radar on screen ---------------------------------------------------------
+
+_LINES = cv2.imread(str(resources.files(__package__) / "assets" / "radar_lines.png"), 0) > 0
+_k3, _k7 = np.ones((3, 3), np.uint8), np.ones((7, 7), np.uint8)
+_NEAR_LINES = (cv2.dilate(_LINES.astype(np.uint8), _k7) > 0) & ~(cv2.dilate(_LINES.astype(np.uint8), _k3) > 0)
+
+
+def line_score(crop_bgr: np.ndarray) -> float:
+    """How much brighter the radar's pitch lines are than the pixels beside them."""
+    g = cv2.cvtColor(crop_bgr, cv2.COLOR_BGR2GRAY).astype(np.float32)
+    hp = g - cv2.GaussianBlur(g, (0, 0), 2.0)
+    return float(hp[_LINES].mean() - hp[_NEAR_LINES].mean())
+
+
+def radar_visible(crop_bgr: np.ndarray) -> bool:
+    return line_score(crop_bgr) >= LINE_SCORE_MIN
+
+
+# --- candidate dots ----------------------------------------------------------
+
+def _dot_area_mask() -> np.ndarray:
+    m = np.zeros((RADAR_CROP.h, RADAR_CROP.w), bool)
+    x0, y0, x1, y1 = PANEL
+    m[y0:y1, x0:x1] = True
+    yy, xx = np.mgrid[:RADAR_CROP.h, :RADAR_CROP.w]
+    px0, py0, px1, py1 = PITCH
+    for cx, cy in ((px0, py0), (px1, py0), (px0, py1), (px1, py1)):
+        m |= (xx - cx) ** 2 + (yy - cy) ** 2 <= CORNER_FLAG_R ** 2
+    return m
+
+
+_DOT_AREA_MASK = _dot_area_mask()
+
+_ANG = np.linspace(0, 2 * np.pi, RIM_ANGLES, endpoint=False)
+_COS, _SIN = np.cos(_ANG).astype(np.float32), np.sin(_ANG).astype(np.float32)
+
+
+def _sample(img: np.ndarray, xs: np.ndarray, ys: np.ndarray) -> np.ndarray:
+    """Bilinear samples of `img` at float coordinates (any matching shapes)."""
+    shape = xs.shape
+    mx = xs.reshape(1, -1).astype(np.float32)
+    my = ys.reshape(1, -1).astype(np.float32)
+    out = cv2.remap(img, mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+    return out.reshape(shape + img.shape[2:])
+
+
+def _rim_steps(gray: np.ndarray, xs: np.ndarray, ys: np.ndarray) -> np.ndarray:
+    """Rim minus outside brightness per direction, shape (len(xs), RIM_ANGLES)."""
+    px, py = xs[:, None], ys[:, None]
+    inner = _sample(gray, px + RIM_R_IN * _COS, py + RIM_R_IN * _SIN)
+    outer = _sample(gray, px + RIM_R_OUT * _COS, py + RIM_R_OUT * _SIN)
+    return inner - outer
+
+
+def _rim_maps(gray: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Per-pixel share of passing directions and mean step."""
+    h, w = gray.shape
+    gx, gy = np.meshgrid(np.arange(w, dtype=np.float32), np.arange(h, dtype=np.float32))
+    passed = np.zeros((h, w), np.float32)
+    total = np.zeros((h, w), np.float32)
+    for c, s in zip(_COS, _SIN):
+        inner = cv2.remap(gray, gx + RIM_R_IN * c, gy + RIM_R_IN * s, cv2.INTER_LINEAR,
+                          borderMode=cv2.BORDER_REPLICATE)
+        outer = cv2.remap(gray, gx + RIM_R_OUT * c, gy + RIM_R_OUT * s, cv2.INTER_LINEAR,
+                          borderMode=cv2.BORDER_REPLICATE)
+        step = inner - outer
+        passed += step > RIM_MIN_STEP
+        total += step
+    return passed / RIM_ANGLES, total / RIM_ANGLES
+
+
+def _refine(gray: np.ndarray, x: float, y: float) -> tuple[float, float]:
+    """Sub-pixel centre: the offset (0.25 px grid) with the highest mean rim step."""
+    offs = np.arange(-0.75, 0.76, 0.25, dtype=np.float32)
+    ox, oy = np.meshgrid(offs, offs)
+    xs, ys = (x + ox).ravel(), (y + oy).ravel()
+    score = _rim_steps(gray, xs, ys).mean(axis=1)
+    i = int(np.argmax(score))
+    return float(xs[i]), float(ys[i])
+
+
+def fill_lab(crop_bgr: np.ndarray, x: float, y: float, r: float = FILL_R) -> np.ndarray:
+    """Fill colour (CIE Lab): median of samples inside radius r, so a ring or a
+    neighbouring dot reaching into the fill does not pull it."""
+    pts = [(0.0, 0.0)] + [(rr * np.cos(a), rr * np.sin(a)) for rr in (r / 2, r)
+                          for a in np.linspace(0, 2 * np.pi, 8, endpoint=False)]
+    xs = np.array([x + dx for dx, _ in pts], np.float32)
+    ys = np.array([y + dy for _, dy in pts], np.float32)
+    bgr = _sample(crop_bgr.astype(np.float32) / 255.0, xs, ys)
+    lab = cv2.cvtColor(bgr.reshape(-1, 1, 3), cv2.COLOR_BGR2Lab).reshape(-1, 3)
+    return np.median(lab, axis=0)
+
+
+def candidates(crop_bgr: np.ndarray, min_frac: float = RIM_MIN_FRAC) -> list[Candidate]:
+    """Every disc-shaped bright-rimmed thing on the panel, strongest first."""
+    gray = cv2.cvtColor(crop_bgr, cv2.COLOR_BGR2GRAY).astype(np.float32)
+    frac, mean = _rim_maps(gray)
+    ok = _DOT_AREA_MASK
+    peak = (mean == cv2.dilate(mean, _k3)) & (frac >= min_frac) & ok
+    ys, xs = np.nonzero(peak)
+    order = np.argsort(-mean[ys, xs])
+    kept: list[tuple[int, int]] = []
+    for x, y in zip(xs[order], ys[order]):
+        if all((x - kx) ** 2 + (y - ky) ** 2 >= PEAK_MIN_SEP ** 2 for kx, ky in kept):
+            kept.append((int(x), int(y)))
+    out = []
+    for x, y in kept:
+        rx, ry = _refine(gray, float(x), float(y))
+        out.append(Candidate(rx, ry, float(frac[y, x]), float(mean[y, x]), fill_lab(crop_bgr, rx, ry)))
+    return out
+
+
+# --- fixed markers -----------------------------------------------------------
 
 def _mask(hsv: np.ndarray, ranges) -> np.ndarray:
     m = np.zeros(hsv.shape[:2], np.uint8)
@@ -60,63 +201,6 @@ def _mask(hsv: np.ndarray, ranges) -> np.ndarray:
     outside[y0:y1, x0:x1] = False
     m[outside] = 0
     return m
-
-
-def _peaks(component: np.ndarray) -> list[tuple[int, int]]:
-    """Disc centres in one blob: maxima of the distance to the blob edge.
-
-    A thick blob holds one peak per disc; thin shapes (the selected-player
-    ring, a crescent left by an occluding dot) hold none.
-    """
-    dt = cv2.distanceTransform(component, cv2.DIST_L2, 3)
-    local_max = (dt == cv2.dilate(dt, np.ones((5, 5), np.uint8))) & (dt >= PEAK_MIN_DIST)
-    ys, xs = np.nonzero(local_max)
-    order = np.argsort(-dt[ys, xs])
-    kept: list[tuple[int, int]] = []
-    for x, y in zip(xs[order], ys[order]):
-        if all((x - kx) ** 2 + (y - ky) ** 2 >= PEAK_MIN_SEP ** 2 for kx, ky in kept):
-            kept.append((int(x), int(y)))
-    return kept
-
-
-def _team_dots(hsv: np.ndarray, kind: str) -> list[Dot]:
-    m = _mask(hsv, TEAM_HSV[kind])
-    n, labels, stats, cents = cv2.connectedComponentsWithStats(m, connectivity=8)
-    dots: list[Dot] = []
-    for i in range(1, n):
-        area = int(stats[i, cv2.CC_STAT_AREA])
-        if area < MIN_DOT_AREA:
-            continue
-        x, y, w, h = stats[i, :4]
-        comp = (labels[y:y + h, x:x + w] == i).astype(np.uint8)
-        peaks = _peaks(comp)
-        if len(peaks) <= 1:
-            dots.append(Dot(kind, float(cents[i][0]), float(cents[i][1]), area))
-            continue
-        # Several discs touching: assign each pixel to the nearest peak.
-        ys, xs = np.nonzero(comp)
-        p = np.array(peaks, np.float32)
-        nearest = np.argmin((xs[:, None] - p[:, 0]) ** 2 + (ys[:, None] - p[:, 1]) ** 2, axis=1)
-        for j in range(len(peaks)):
-            sel = nearest == j
-            dots.append(Dot(kind, float(x + xs[sel].mean()), float(y + ys[sel].mean()),
-                            int(sel.sum()), len(peaks)))
-    return _merge_close(dots)
-
-
-def _merge_close(dots: list[Dot]) -> list[Dot]:
-    """Fold detections of the same disc (a ring and the dot it surrounds)."""
-    out: list[Dot] = []
-    for d in sorted(dots, key=lambda d: -d.area):
-        for j, o in enumerate(out):
-            if (d.x - o.x) ** 2 + (d.y - o.y) ** 2 < MERGE_DIST ** 2:
-                a = o.area + d.area
-                out[j] = Dot(o.kind, (o.x * o.area + d.x * d.area) / a,
-                             (o.y * o.area + d.y * d.area) / a, a, o.merged)
-                break
-        else:
-            out.append(d)
-    return out
 
 
 def _ring(hsv: np.ndarray, ranges, kind: str, radius: float | None = None) -> Dot | None:
@@ -136,7 +220,7 @@ def _ring(hsv: np.ndarray, ranges, kind: str, radius: float | None = None) -> Do
     cx, cy = float(xs.mean()), float(ys.mean())
     if radius is not None:
         cx, cy = _fit_centre(xs, ys, cx, cy, radius)
-    return Dot(kind, cx, cy, len(xs))
+    return Dot(kind, cx, cy)
 
 
 def _fit_centre(xs, ys, cx, cy, radius, search=4.0, step=0.25, tol=1.25):
@@ -150,32 +234,76 @@ def _fit_centre(xs, ys, cx, cy, radius, search=4.0, step=0.25, tol=1.25):
     return float(gx[iy, ix]), float(gy[iy, ix])
 
 
-_dist = np.hypot(*np.mgrid[-6:7, -6:7])
-_RIM_DY, _RIM_DX = np.nonzero((_dist >= RIM_RADII[0]) & (_dist <= RIM_RADII[1]))
-_RIM_DY, _RIM_DX = _RIM_DY - 6, _RIM_DX - 6
-
-
-def _rim_white(hsv: np.ndarray, x: float, y: float) -> float:
-    """Fraction of the annulus around (x, y) that is white, like a dot's rim."""
-    h, w = hsv.shape[:2]
-    ys, xs = _RIM_DY + round(y), _RIM_DX + round(x)
-    ok = (ys >= 0) & (ys < h) & (xs >= 0) & (xs < w)
-    px = hsv[ys[ok], xs[ok]]
-    return float(((px[:, 1] < 90) & (px[:, 2] > 170)).mean()) if len(px) else 0.0
-
-
-def detect(crop_bgr: np.ndarray) -> list[Dot]:
+def markers(crop_bgr: np.ndarray) -> tuple[Dot | None, Dot | None]:
+    """(selected, ball) markers, each None when absent."""
     hsv = cv2.cvtColor(crop_bgr, cv2.COLOR_BGR2HSV)
-    dots = [d for kind in TEAM_HSV for d in _team_dots(hsv, kind)
-            if _rim_white(hsv, d.x, d.y) >= RIM_MIN_WHITE]
-    selected = _ring(hsv, SELECTED_HSV, "selected", SELECTED_RING_RADIUS)
+    return (_ring(hsv, SELECTED_HSV, "selected", SELECTED_RING_RADIUS),
+            _ring(hsv, BALL_HSV, "ball"))
+
+
+# --- detection ---------------------------------------------------------------
+
+def _near(d, x: float, y: float, r: float) -> bool:
+    return (d.x - x) ** 2 + (d.y - y) ** 2 < r ** 2
+
+
+# Fill samples for a dot that may be partly covered: rings up to just inside the rim.
+_FILL_PTS = np.array([(0.0, 0.0)] + [(r * np.cos(a), r * np.sin(a)) for r in (1.0, 2.0, 3.0)
+                                     for a in np.linspace(0, 2 * np.pi, 12, endpoint=False)],
+                     np.float32)
+COVER_R = 5.0           # px: a dot on top covers this radius around its centre
+MARKER_COVER_R = 7.0    # px: the ball marker and the selection ring cover this much
+MIN_FILL_SAMPLES = 4
+
+
+def _visible_fill(crop_bgr: np.ndarray, c: Candidate, covers: list[tuple[float, float, float]]):
+    """Fill colour from the part of the dot not under anything drawn on top."""
+    xs, ys = c.x + _FILL_PTS[:, 0], c.y + _FILL_PTS[:, 1]
+    keep = np.ones(len(xs), bool)
+    for cx, cy, r in covers:
+        keep &= (xs - cx) ** 2 + (ys - cy) ** 2 >= r ** 2
+    if keep.sum() < MIN_FILL_SAMPLES:
+        return None
+    bgr = _sample(crop_bgr.astype(np.float32) / 255.0, xs[keep], ys[keep])
+    lab = cv2.cvtColor(bgr.reshape(-1, 1, 3), cv2.COLOR_BGR2Lab).reshape(-1, 3)
+    return np.median(lab, axis=0)
+
+
+def detect(crop_bgr: np.ndarray, palette) -> list[Dot]:
+    """Team dots and markers of one radar crop. `palette` is a `palette.Palette`."""
+    selected, ball = markers(crop_bgr)
+    markers_cover = [(m.x, m.y, MARKER_COVER_R) for m in (selected, ball) if m is not None]
+    cands = candidates(crop_bgr, RIM_WEAK_FRAC)
+    # Strong candidates first; weak ones by rim score after them.
+    cands.sort(key=lambda c: (c.frac < RIM_MIN_FRAC, -c.contrast))
+    dots: list[Dot] = []
+    count = {t: 0 for t in TEAMS}
     if selected is not None:
-        # The ring replaces the rim of the controlled player's dot, and the dot
-        # can hide under the ball marker: the ring centre is the player.
-        dots = [d for d in dots if d.kind != "cyan" or
-                (d.x - selected.x) ** 2 + (d.y - selected.y) ** 2 >= SELECTED_RADIUS ** 2]
-        dots += [Dot("cyan", selected.x, selected.y, 0), selected]
-    ball = _ring(hsv, BALL_HSV, "ball")
+        count[palette.ring_team or "a"] += 1
+    for c in cands:
+        if ball is not None and _near(c, ball.x, ball.y, BALL_EXCLUDE):
+            continue
+        if selected is not None and _near(c, selected.x, selected.y, SELECTED_RADIUS):
+            continue
+        # A dot with a fuller rim overlapping this one is drawn on top of it.
+        covers = markers_cover + [(o.x, o.y, COVER_R) for o in cands
+                                  if o is not c and o.frac > c.frac and _near(o, c.x, c.y, 2 * COVER_R)]
+        fill = _visible_fill(crop_bgr, c, covers)
+        team = palette.classify(fill) if fill is not None else None
+        if team is None:
+            continue
+        if c.frac < RIM_MIN_FRAC:
+            # A real weak dot is weak because something touches it.
+            near = [m for m in (selected, ball) if m is not None] + dots
+            if count[team] >= PLAYERS_PER_TEAM or not any(_near(o, c.x, c.y, CROWD_R) for o in near):
+                continue
+        count[team] += 1
+        dots.append(Dot(team, c.x, c.y, c.frac))
+    if selected is not None:
+        # The ring stands in for the rim of the controlled player's dot, which
+        # can also hide under the ball marker: the ring centre is that player,
+        # of the team the ring belongs to for the whole match.
+        dots += [Dot(palette.ring_team or "a", selected.x, selected.y), selected]
     if ball is not None:
         dots.append(ball)
     return dots
@@ -186,18 +314,9 @@ def to_metres(x: float, y: float) -> tuple[float, float]:
     return ((x - x0) / (x1 - x0) * PITCH_M[0], (y - y0) / (y1 - y0) * PITCH_M[1])
 
 
-def radar_visible(crop_bgr: np.ndarray, dots: list[Dot]) -> bool:
-    """Heuristic: enough player dots on a mostly green panel."""
-    players = sum(d.kind in TEAM_HSV for d in dots)
-    if players < 14:
-        return False
-    x0, y0, x1, y1 = PANEL
-    hsv = cv2.cvtColor(crop_bgr[y0:y1, x0:x1], cv2.COLOR_BGR2HSV)
-    green = cv2.inRange(hsv, np.array((35, 60, 30), np.uint8), np.array((60, 255, 200), np.uint8))
-    return bool(green.mean() / 255 > 0.6)
+# --- drawing -----------------------------------------------------------------
 
-
-COLORS = {"cyan": (255, 255, 0), "magenta": (255, 0, 255), "ball": (0, 255, 255),
+COLORS = {"a": (255, 255, 0), "b": (255, 0, 255), "ball": (0, 255, 255),
           "selected": (255, 255, 255)}
 RADII = {"ball": 3, "selected": 7}
 
@@ -210,7 +329,4 @@ def draw(crop_bgr: np.ndarray, dots: list[Dot], scale: int = 4) -> np.ndarray:
         r = int(RADII.get(d.kind, 4.5) * scale)
         cv2.circle(img, c, r, (0, 0, 0), 3)
         cv2.circle(img, c, r, COLORS[d.kind], 1)
-        if d.merged > 1:
-            cv2.putText(img, str(d.merged), (c[0] + r, c[1] - r),
-                        cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1)
     return img
