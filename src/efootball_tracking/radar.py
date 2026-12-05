@@ -27,7 +27,7 @@ RADAR_CROP = Crop(x=815, y=860, w=290, h=180)
 PANEL = (10, 10, 281, 172)
 # Dot centres are searched inside the panel and, beyond its edge, only around
 # the corner flags (a corner taker's dot sticks out of the panel there).
-CORNER_FLAG_R = 9.0
+CORNER_FLAG_R = 12.0
 # Pitch lines drawn on the radar (touchlines, goal lines), crop pixels.
 PITCH = (14.0, 13.0, 277.0, 168.0)
 PITCH_M = (105.0, 68.0)
@@ -50,14 +50,16 @@ RIM_MIN_STEP = 40.0     # grey levels: a direction counts when rim - outside exc
 RIM_MIN_FRAC = 0.6      # share of directions that must count
 # Dots touching others (corners, box scrambles) lose rim directions to their
 # neighbours' rims. Weaker candidates are taken only while their team still
-# has fewer than 11 dots, strongest first.
-RIM_WEAK_FRAC = 0.45
+# has fewer than 11 dots, strongest first, next to another dot or marker, and
+# with a clear rim step on average (gaps between dots and scene stuff are dim).
+RIM_WEAK_FRAC = 0.35
 PLAYERS_PER_TEAM = 11
 CROWD_R = 12.0          # px: a weak candidate needs a dot or marker this close
+WEAK_MIN_CONTRAST = 50.0  # grey levels: mean rim step a weak candidate needs
 PEAK_MIN_SEP = 3.0      # px between two candidate centres
 FILL_R = 2.0            # px: the fill colour is averaged inside this radius
-BALL_EXCLUDE = 7.0      # px: candidates this close to the ball are its dashed ring
-#                         (the dot under the ball is covered anyway)
+BALL_EXCLUDE = 3.5      # px: a candidate centred on the ball is the ball marker
+#                         (dots next to it show through its dashed ring)
 LINE_SCORE_MIN = 10.0   # radar on screen: ~20+; off: < 5 on the recordings so far
 
 
@@ -98,18 +100,19 @@ def radar_visible(crop_bgr: np.ndarray) -> bool:
 
 # --- candidate dots ----------------------------------------------------------
 
-def _dot_area_mask() -> np.ndarray:
+def _area_mask(corner_r: float) -> np.ndarray:
+    """The panel plus discs of `corner_r` around the four corner flags."""
     m = np.zeros((RADAR_CROP.h, RADAR_CROP.w), bool)
     x0, y0, x1, y1 = PANEL
     m[y0:y1, x0:x1] = True
     yy, xx = np.mgrid[:RADAR_CROP.h, :RADAR_CROP.w]
     px0, py0, px1, py1 = PITCH
     for cx, cy in ((px0, py0), (px1, py0), (px0, py1), (px1, py1)):
-        m |= (xx - cx) ** 2 + (yy - cy) ** 2 <= CORNER_FLAG_R ** 2
+        m |= (xx - cx) ** 2 + (yy - cy) ** 2 <= corner_r ** 2
     return m
 
 
-_DOT_AREA_MASK = _dot_area_mask()
+_DOT_AREA_MASK = _area_mask(CORNER_FLAG_R)
 
 _ANG = np.linspace(0, 2 * np.pi, RIM_ANGLES, endpoint=False)
 _COS, _SIN = np.cos(_ANG).astype(np.float32), np.sin(_ANG).astype(np.float32)
@@ -192,14 +195,16 @@ def candidates(crop_bgr: np.ndarray, min_frac: float = RIM_MIN_FRAC) -> list[Can
 
 # --- fixed markers -----------------------------------------------------------
 
+# Markers are drawn around dots, so near the corner flags they reach a ring
+# radius further out than the dots.
+_MARKER_AREA = _area_mask(CORNER_FLAG_R + 7)
+
+
 def _mask(hsv: np.ndarray, ranges) -> np.ndarray:
     m = np.zeros(hsv.shape[:2], np.uint8)
     for lo, hi in ranges:
         m |= cv2.inRange(hsv, np.array(lo, np.uint8), np.array(hi, np.uint8))
-    x0, y0, x1, y1 = PANEL
-    outside = np.ones_like(m, bool)
-    outside[y0:y1, x0:x1] = False
-    m[outside] = 0
+    m[~_MARKER_AREA] = 0
     return m
 
 
@@ -252,16 +257,31 @@ _FILL_PTS = np.array([(0.0, 0.0)] + [(r * np.cos(a), r * np.sin(a)) for r in (1.
                                      for a in np.linspace(0, 2 * np.pi, 12, endpoint=False)],
                      np.float32)
 COVER_R = 5.0           # px: a dot on top covers this radius around its centre
-MARKER_COVER_R = 7.0    # px: the ball marker and the selection ring cover this much
 MIN_FILL_SAMPLES = 4
 
 
-def _visible_fill(crop_bgr: np.ndarray, c: Candidate, covers: list[tuple[float, float, float]]):
-    """Fill colour from the part of the dot not under anything drawn on top."""
+def _marker_pixels(hsv: np.ndarray) -> np.ndarray:
+    """Pixels of the ball marker or the selection ring (loose colour match)."""
+    out = np.zeros(hsv.shape[:2], bool)
+    for (lo, hi) in BALL_HSV + SELECTED_HSV:
+        lo = (lo[0], max(lo[1] - 40, 0), max(lo[2] - 40, 0))
+        out |= cv2.inRange(hsv, np.array(lo, np.uint8), np.array(hi, np.uint8)) > 0
+    return out
+
+
+def _visible_fill(crop_bgr: np.ndarray, c: Candidate, covers: list[tuple[float, float, float]],
+                  markers_px: np.ndarray):
+    """Fill colour from the part of the dot not under anything drawn on top:
+    other dots (by geometry) and the ball marker / selection ring (by colour,
+    since the ball's ring is dashed and dots show through its gaps)."""
     xs, ys = c.x + _FILL_PTS[:, 0], c.y + _FILL_PTS[:, 1]
     keep = np.ones(len(xs), bool)
     for cx, cy, r in covers:
         keep &= (xs - cx) ** 2 + (ys - cy) ** 2 >= r ** 2
+    h, w = markers_px.shape
+    ix = np.clip(np.rint(xs).astype(int), 0, w - 1)
+    iy = np.clip(np.rint(ys).astype(int), 0, h - 1)
+    keep &= ~markers_px[iy, ix]
     if keep.sum() < MIN_FILL_SAMPLES:
         return None
     bgr = _sample(crop_bgr.astype(np.float32) / 255.0, xs[keep], ys[keep])
@@ -269,10 +289,28 @@ def _visible_fill(crop_bgr: np.ndarray, c: Candidate, covers: list[tuple[float, 
     return np.median(lab, axis=0)
 
 
+def _lens_rim(gray: np.ndarray, c: Candidate, o: Candidate) -> float | None:
+    """Share of c's rim that shows where it runs inside o's disc (None: no overlap)."""
+    xs, ys = c.x + RIM_R_IN * _COS, c.y + RIM_R_IN * _SIN
+    inside = (xs - o.x) ** 2 + (ys - o.y) ** 2 < RIM_R_IN ** 2
+    if not inside.any():
+        return None
+    steps = _rim_steps(gray, np.array([c.x], np.float32), np.array([c.y], np.float32))[0]
+    return float((steps[inside] > RIM_MIN_STEP).mean())
+
+
+def _on_top(gray: np.ndarray, o: Candidate, c: Candidate) -> bool:
+    """Is o drawn over c? The dot on top keeps its rim where the two discs
+    overlap; the one below loses it there. Ties go to the fuller rim."""
+    so, sc = _lens_rim(gray, o, c), _lens_rim(gray, c, o)
+    if so is None or sc is None or so == sc:
+        return o.frac > c.frac
+    return so > sc
+
+
 def detect(crop_bgr: np.ndarray, palette) -> list[Dot]:
     """Team dots and markers of one radar crop. `palette` is a `palette.Palette`."""
     selected, ball = markers(crop_bgr)
-    markers_cover = [(m.x, m.y, MARKER_COVER_R) for m in (selected, ball) if m is not None]
     cands = candidates(crop_bgr, RIM_WEAK_FRAC)
     # Strong candidates first; weak ones by rim score after them.
     cands.sort(key=lambda c: (c.frac < RIM_MIN_FRAC, -c.contrast))
@@ -280,15 +318,20 @@ def detect(crop_bgr: np.ndarray, palette) -> list[Dot]:
     count = {t: 0 for t in TEAMS}
     if selected is not None:
         count[palette.ring_team or "a"] += 1
+    hsv = cv2.cvtColor(crop_bgr, cv2.COLOR_BGR2HSV)
+    gray = cv2.cvtColor(crop_bgr, cv2.COLOR_BGR2GRAY).astype(np.float32)
+    markers_px = _marker_pixels(hsv)
     for c in cands:
         if ball is not None and _near(c, ball.x, ball.y, BALL_EXCLUDE):
+            continue
+        if c.frac < RIM_MIN_FRAC and c.contrast < WEAK_MIN_CONTRAST:
             continue
         if selected is not None and _near(c, selected.x, selected.y, SELECTED_RADIUS):
             continue
         # A dot with a fuller rim overlapping this one is drawn on top of it.
-        covers = markers_cover + [(o.x, o.y, COVER_R) for o in cands
-                                  if o is not c and o.frac > c.frac and _near(o, c.x, c.y, 2 * COVER_R)]
-        fill = _visible_fill(crop_bgr, c, covers)
+        covers = [(o.x, o.y, COVER_R) for o in cands
+                  if o is not c and _near(o, c.x, c.y, 2 * COVER_R) and _on_top(gray, o, c)]
+        fill = _visible_fill(crop_bgr, c, covers, markers_px)
         team = palette.classify(fill) if fill is not None else None
         if team is None:
             continue

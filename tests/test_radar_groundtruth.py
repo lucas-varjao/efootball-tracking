@@ -18,9 +18,9 @@ STEMS = sorted(p.stem for p in gt.GT_DIR.glob("*.json"))
 
 # stem: (radar_wrong, false_positives, missed_visible, err_mean_px, err_max_px)
 BASELINE = {
-    "2026-12-05_15-26-09": (0, 3, 0, 0.45, 1.5),   # BAR x MUN, cyan / magenta
-    "2026-12-05_15-42-44": (0, 15, 7, 0.10, 1.6),  # VNZ x IRN, dark / light grey, corner
-    "2026-12-05_15-44-38": (0, 11, 11, 0.15, 2.8),  # BUR x GRF, claret / gold, corner
+    "2026-12-05_15-26-09": (0, 1, 0, 0.45, 1.5),  # BAR x MUN, cyan / magenta
+    "2026-12-05_15-42-44": (0, 3, 5, 0.10, 1.6),  # VNZ x IRN, dark / light grey, corner
+    "2026-12-05_15-44-38": (0, 6, 3, 0.15, 2.8),  # BUR x GRF, claret / gold, corner
 }
 
 

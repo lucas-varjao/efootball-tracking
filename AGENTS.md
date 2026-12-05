@@ -47,8 +47,16 @@ See `README.md` (Portuguese) for the approach and roadmap.
   below) and the cyan selection ring (its centre is the controlled player even
   when the ball hides his dot).
 - A dot under another one: its fill is read only from the part not covered.
-  Dots touching others lose rim and are accepted with a weaker rim only next
-  to another dot and while their team has fewer than 11.
+  Which of two overlapping dots is on top: the one whose rim shows inside the
+  other's disc. Ball marker and selection ring pixels are left out by colour
+  (the ball's ring is dashed, dots show through it).
+- Dots touching others lose rim and are accepted with a weaker rim only next
+  to another dot, with a clear mean rim step, and while their team has fewer
+  than 11. Corner takers stand outside the panel: dots are also searched
+  within 12 px of each corner flag.
+- What still fails (see the test baseline): 3D scene through the panel that
+  looks like a dot (name banners, a light shirt), team swaps inside piles, and
+  dots whose rim is almost all covered.
 - Missing dots are mostly occlusion; recovering them is tracking's job.
 
 ## Ground truth (`groundtruth/radar/`, `efb-gt`)
