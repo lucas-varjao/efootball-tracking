@@ -278,11 +278,7 @@
             <PhaseTable phases={rep.phases} teams={rep.teams} {half} />
           </section>
 
-          <section class="card">
-            <h2>Análise tática</h2>
-            <p class="muted small">Só jogo corrido: o tempo de bola parada (da interrupção até a cobrança) fica de fora.</p>
-            <TacticsCard {rep} {half} />
-          </section>
+          <TacticsCard {rep} {half} />
 
           <section class="card">
             <div class="row">

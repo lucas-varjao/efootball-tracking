@@ -24,7 +24,10 @@
 
 <section class="card">
   <h2>Análise tática</h2>
-  <p class="muted small">Métricas, rede de passes e bolas recuperadas e perdidas de {HALF_LABEL[half].toLowerCase()}.</p>
+  <p class="muted small">
+    Métricas, rede de passes e bolas recuperadas e perdidas de {HALF_LABEL[half].toLowerCase()}, só com a bola
+    rolando: o tempo de bola parada (da interrupção até a cobrança) fica de fora.
+  </p>
 
   {#if !hasMetrics && !hasEvents}
     <p class="muted empty">{EMPTY}</p>
