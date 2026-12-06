@@ -87,7 +87,7 @@ def build(args: argparse.Namespace) -> None:
         print("@note", note, flush=True)
     rep.quality.update(_possession_check(rec, rep, screens))
     goals = hud.goals(reads) if reads else []
-    rep.events = pd.concat([rep.events, _goal_events(rec, rep, goals)], ignore_index=True)
+    rep.events = pd.concat([rep.events, _goal_events(rec, rep, goals, tr.ball)], ignore_index=True)
     rep.quality.update(_hud_check(reads, goals, screens, rep))
     rep.quality.update(_passes_check(rec, rep, screens))
     if det is not None:
@@ -132,14 +132,33 @@ def _possession_check(rec: recordings.Recording, rep: report.Report,
     return out
 
 
-def _goal_events(rec: recordings.Recording, rep: report.Report, goals: list[hud.Goal]) -> pd.DataFrame:
+GOAL_LOOKBACK_S = 30.0
+
+
+def _goal_moment(ball: pd.DataFrame, t: float) -> float:
+    """When the goal went in: the HUD shows the new score only after the
+    replay, and the game cuts the radar the moment the ball crosses the line, so
+    it is the end of the last radar segment before the read (on the matches
+    recorded so far the ball is on the goal line there, inside the posts)."""
+    ends = ball.groupby("segment")["t"].max()
+    before = ends[ends < t]
+    if len(before) and t - before.iloc[-1] <= GOAL_LOOKBACK_S:
+        return float(before.iloc[-1])
+    return t
+
+
+def _goal_events(rec: recordings.Recording, rep: report.Report, goals: list[hud.Goal],
+                 ball: pd.DataFrame) -> pd.DataFrame:
     """Goals read on the HUD as events of the scoring radar team (no position)."""
     team_of = {tm.side: k for k, tm in rec.teams.items()}
     h2 = rep.half2_start_s
-    return pd.DataFrame([{"t_s": g.t, "half": 2 if h2 is not None and g.t >= h2 else 1, "seq": pd.NA,
-                          "team": team_of[g.side], "type": "goal", "role": pd.NA, "to_role": pd.NA,
-                          "x": np.nan, "y": np.nan, "end_x": np.nan, "end_y": np.nan} for g in goals],
-                        columns=rep.events.columns)
+    rows = []
+    for g in goals:
+        t = _goal_moment(ball, g.t)
+        rows.append({"t_s": t, "half": 2 if h2 is not None and t >= h2 else 1, "seq": pd.NA,
+                     "team": team_of[g.side], "type": "goal", "role": pd.NA, "to_role": pd.NA,
+                     "x": np.nan, "y": np.nan, "end_x": np.nan, "end_y": np.nan})
+    return pd.DataFrame(rows, columns=rep.events.columns)
 
 
 def _hud_check(reads: list[hud.Read], goals: list[hud.Goal], screens: list[gamestats.Screen],
