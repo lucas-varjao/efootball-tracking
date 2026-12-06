@@ -67,6 +67,28 @@ type MatchSummary struct {
 	PossessionB float64 `json:"possession_b_s"`
 	HomeGoals   *int    `json:"home_goals"` // from the full-time screen, when read
 	AwayGoals   *int    `json:"away_goals"`
+	Result      *string `json:"result"` // "win", "draw" or "loss" for team "a" (Lucas's); nil without a score
+}
+
+// result is the outcome for team "a", whose side says which goals are its own.
+func result(teams []Team, home, away *int) *string {
+	if home == nil || away == nil {
+		return nil
+	}
+	own, other := *home, *away
+	for _, t := range teams {
+		if t.Team == "a" && t.Side == "away" {
+			own, other = other, own
+		}
+	}
+	r := "draw"
+	switch {
+	case own > other:
+		r = "win"
+	case own < other:
+		r = "loss"
+	}
+	return &r
 }
 
 // GameScreen is one of the game's own stats screens, read by OCR (gamestats.py).
@@ -187,33 +209,39 @@ func (s *Store) Matches(ctx context.Context) ([]MatchSummary, error) {
 		return nil, err
 	}
 	defer tx.Rollback()
+	// One row per team: a match comes as consecutive rows, its teams in order.
 	rows, err := tx.QueryContext(ctx, `SELECT m.id, m.duration_s, m.processed_at,
-		coalesce(p.a_s, 0), coalesce(p.b_s, 0), g.home_goals, g.away_goals
+		coalesce(p.a_s, 0), coalesce(p.b_s, 0), g.home_goals, g.away_goals,
+		t.team, t.side, t.code, t.name, t.radar_colour, t.played_by, t.lineup_defence, t.lineup_attack
 		FROM matches m
+		JOIN teams t ON t.match_id = m.id
 		LEFT JOIN possession p ON p.match_id = m.id AND p.half = 0
 		LEFT JOIN game_screens g ON g.match_id = m.id AND g.moment = 'full'
-		ORDER BY m.id DESC`)
+		ORDER BY m.id DESC, t.team`)
 	if err != nil {
 		return nil, fmt.Errorf("query matches: %w", err)
 	}
-	var out []MatchSummary
+	defer rows.Close()
+	out := []MatchSummary{} // "[]", not null, when there is none
 	for rows.Next() {
 		var m MatchSummary
+		var t Team
 		if err := rows.Scan(&m.ID, &m.DurationS, &m.ProcessedAt, &m.PossessionA, &m.PossessionB,
-			&m.HomeGoals, &m.AwayGoals); err != nil {
-			rows.Close()
+			&m.HomeGoals, &m.AwayGoals, &t.Team, &t.Side, &t.Code, &t.Name, &t.RadarColour, &t.PlayedBy,
+			&t.LineupDefence, &t.LineupAttack); err != nil {
 			return nil, fmt.Errorf("scan match: %w", err)
 		}
-		out = append(out, m)
+		if n := len(out); n == 0 || out[n-1].ID != m.ID {
+			out = append(out, m)
+		}
+		last := &out[len(out)-1]
+		last.Teams = append(last.Teams, t)
 	}
-	rows.Close()
 	if err := rows.Err(); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("read matches: %w", err)
 	}
 	for i := range out {
-		if out[i].Teams, err = s.teams(ctx, tx, out[i].ID); err != nil {
-			return nil, err
-		}
+		out[i].Result = result(out[i].Teams, out[i].HomeGoals, out[i].AwayGoals)
 	}
 	return out, nil
 }
