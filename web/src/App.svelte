@@ -15,6 +15,8 @@
   import HeatmapPitch from './lib/HeatmapPitch.svelte';
   import LineupsCard from './lib/LineupsCard.svelte';
   import MatchData from './lib/MatchData.svelte';
+  import MatchesPage from './lib/MatchesPage.svelte';
+  import MatchNav from './lib/MatchNav.svelte';
   import MatchSheet from './lib/MatchSheet.svelte';
   import QueuePage from './lib/QueuePage.svelte';
   import { Queue } from './lib/queue.svelte';
@@ -43,10 +45,11 @@
   $effect(() => queue.start());
   let correcting = $state(false);
 
-  // Routes: #/<id> (analysis), #/<id>/ficha (match sheet), #/catalogo, #/fila (processing).
-  type View = 'report' | 'sheet' | 'catalog' | 'queue';
+  // Routes: #/partidas (list), #/<id> (analysis), #/<id>/ficha (match sheet), #/catalogo, #/fila (processing).
+  type View = 'list' | 'report' | 'sheet' | 'catalog' | 'queue';
   function parseHash(): { view: View; id: string } {
     const h = decodeURIComponent(location.hash.replace(/^#\/?/, ''));
+    if (h === 'partidas') return { view: 'list', id: '' };
     if (h === 'catalogo') return { view: 'catalog', id: '' };
     if (h === 'fila') return { view: 'queue', id: '' };
     const [id = '', sub] = h.split('/');
@@ -81,12 +84,6 @@
         if (p.role !== null) m.set(`${l.team}-${p.role}`, { name: p.name, image: p.image && mediaUrl(p.image) });
     return m;
   }
-  const title = (m: MatchSummary) => {
-    const [a, b] = ['home', 'away'].map((s) => m.teams.find((t) => t.side === s)?.code ?? '?');
-    const score = m.home_goals !== null ? ` ${m.home_goals} x ${m.away_goals} ` : ' x ';
-    return `${a}${score}${b} · ${m.id.replace('_', ' ').replaceAll('-', (c, i) => (i > 10 ? ':' : c))}`;
-  };
-
   const halves: Half[] = [0, 1, 2];
   const phasesList: Phase[] = ['all', 'in', 'out'];
   const metrics: (MetricKey | 'possession')[] = ['line_height', 'length', 'width', 'area', 'possession'];
@@ -109,20 +106,13 @@
     <header>
       <h1>Relatório tático</h1>
       <nav class="top">
-        <a href="#/{encodeURIComponent(id)}" aria-current={route.view === 'report' || route.view === 'sheet' ? 'page' : undefined}>Partidas</a>
+        <a href="#/partidas" aria-current={['list', 'report', 'sheet'].includes(route.view) ? 'page' : undefined}>Partidas</a>
         <a href="#/fila" aria-current={route.view === 'queue' ? 'page' : undefined}>
           Processamento{#if queue.active}<span class="count num">{queue.active}</span>{/if}
         </a>
       </nav>
       {#if list.length && (route.view === 'report' || route.view === 'sheet')}
-        <label>
-          <span class="muted">Partida</span>
-          <select value={id} onchange={(e) => go(e.currentTarget.value, route.view)}>
-            {#each list as m (m.id)}
-              <option value={m.id}>{title(m)}</option>
-            {/each}
-          </select>
-        </label>
+        <MatchNav matches={list} {id} onpick={(next) => go(next, route.view)} />
       {/if}
     </header>
     {#if route.view === 'catalog'}
@@ -134,6 +124,8 @@
         Nenhuma partida processada. Copie uma gravação para a pasta de entrada e acompanhe em
         <a href="#/fila">Processamento</a>.
       </p>
+    {:else if route.view === 'list'}
+      <MatchesPage matches={list} />
     {:else}
       {#if reprocessed.has(id)}
         <p class="banner">
@@ -342,19 +334,6 @@
     align-items: center;
     gap: 16px;
     flex-wrap: wrap;
-  }
-  header label {
-    display: flex;
-    gap: 8px;
-    align-items: center;
-  }
-  select {
-    background: var(--surface-1);
-    color: var(--text-primary);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 6px 10px;
-    font: inherit;
   }
   .teams .names {
     display: flex;

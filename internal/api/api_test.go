@@ -108,6 +108,52 @@ func TestMatches(t *testing.T) {
 	}
 }
 
+func TestMatchesResult(t *testing.T) {
+	srv := server(t,
+		// m2: Lucas ("a") away, 1-2 on the scoreboard, so a win.
+		`INSERT INTO matches VALUES ('m2', 60, 900, 450, 5, '2026-12-06T20:00:00Z')`,
+		`INSERT INTO teams VALUES ('m2', 'a', 'away', 'BAR', 'Barcelona', 'cyan', 'Lucas', NULL, NULL)`,
+		`INSERT INTO teams VALUES ('m2', 'b', 'home', 'MUN', 'Manchester United', 'magenta', 'CPU', NULL, NULL)`,
+		`INSERT INTO game_screens VALUES ('m2', 'full', 971, 1, 2)`,
+		// m3: no full-time screen, so no result.
+		`INSERT INTO matches VALUES ('m3', 60, 900, 450, 5, '2026-12-06T21:00:00Z')`,
+		`INSERT INTO teams VALUES ('m3', 'a', 'home', 'BAR', 'Barcelona', 'cyan', 'Lucas', NULL, NULL)`,
+		`INSERT INTO teams VALUES ('m3', 'b', 'away', 'BAR', 'Barcelona', 'white', 'jogador', NULL, NULL)`,
+	)
+	var got []store.MatchSummary
+	get(t, srv.URL+"/api/matches", 200, &got)
+	res := map[string]string{}
+	var ids []string
+	for _, m := range got {
+		ids = append(ids, m.ID)
+		if len(m.Teams) != 2 || m.Teams[0].Team != "a" || m.Teams[1].Team != "b" {
+			t.Fatalf("%s teams = %+v", m.ID, m.Teams)
+		}
+		res[m.ID] = "nil"
+		if m.Result != nil {
+			res[m.ID] = *m.Result
+		}
+	}
+	want := map[string]string{"m3": "nil", "m2": "win", "m1": "win"}
+	if fmt.Sprint(ids) != "[m3 m2 m1]" || fmt.Sprint(res) != fmt.Sprint(want) {
+		t.Fatalf("order %v, results %v, want [m3 m2 m1] and %v", ids, res, want)
+	}
+}
+
+func TestMatchesEmpty(t *testing.T) {
+	srv := server(t, `DELETE FROM matches`)
+	res, err := http.Get(srv.URL + "/api/matches")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	var body [8]byte
+	n, _ := res.Body.Read(body[:])
+	if got := string(body[:n]); got != "[]\n" {
+		t.Fatalf("body = %q, want []", got)
+	}
+}
+
 func TestReportGameScreens(t *testing.T) {
 	srv := server(t)
 	var got store.Report
