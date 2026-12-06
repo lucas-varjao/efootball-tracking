@@ -38,18 +38,22 @@ def _outfield(xy: np.ndarray, gk: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     return xy[keep].reshape(n, OUTFIELD, 2), slots
 
 
-def assign_roles(xy: np.ndarray, segment: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+def assign_roles(xy: np.ndarray, segment: np.ndarray,
+                 fit: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray]:
     """Role of every slot in every frame.
 
-    xy: (n, 11, 2) normalized positions, segment: (n,) tracking segment ids.
+    xy: (n, 11, 2) normalized positions, segment: (n,) tracking segment ids,
+    fit: (n,) frames the templates are learnt from (default all); dead-ball
+    shapes (a corner's crowd) would bend them. Every frame gets roles.
     Returns roles (n, 11) with 0 = goalkeeper and 1-10 = outfield roles, and
     the outfield role templates (10, 2) relative to the outfield centre.
     """
+    fit = np.ones(len(xy), bool) if fit is None or not fit.any() else fit
     gk = goalkeepers(xy[:, :, 0], segment)
     out, slots = _outfield(xy, gk)
     rel = out - out.mean(axis=1, keepdims=True)
-    longest = max(np.unique(segment), key=lambda s: (segment == s).sum())
-    templates = rel[segment == longest].mean(axis=0)       # slots are stable inside a segment
+    longest = max(np.unique(segment[fit]), key=lambda s: (segment[fit] == s).sum())
+    templates = rel[fit & (segment == longest)].mean(axis=0)   # slots are stable inside a segment
     assign = np.tile(np.arange(OUTFIELD), (len(xy), 1))
     for _ in range(EM_ITERS):
         new = np.empty_like(assign)
@@ -57,7 +61,7 @@ def assign_roles(xy: np.ndarray, segment: np.ndarray) -> tuple[np.ndarray, np.nd
             cost = ((rel[i, :, None] - templates[None]) ** 2).sum(axis=2)
             r, c = linear_sum_assignment(cost)
             new[i, r] = c
-        templates = np.stack([rel[new == k].mean(axis=0) for k in range(OUTFIELD)])
+        templates = np.stack([rel[fit][new[fit] == k].mean(axis=0) for k in range(OUTFIELD)])
         done = (new == assign).all()
         assign = new
         if done:

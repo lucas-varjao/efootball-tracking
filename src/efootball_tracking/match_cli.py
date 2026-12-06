@@ -13,7 +13,18 @@ import numpy as np
 import pandas as pd
 
 from . import cli as radar_cli
-from . import devdb, gamestats, lineup, meta, radar, recordings, report, store, track
+from . import (
+    devdb,
+    gamestats,
+    hud,
+    lineup,
+    meta,
+    radar,
+    recordings,
+    report,
+    store,
+    track,
+)
 from . import palette as pal
 from .video import probe_fps, read_frames
 
@@ -64,17 +75,26 @@ def build(args: argparse.Namespace) -> None:
         t3 = time.monotonic()
         det = lineup.detect(lineup.read(str(p["video"]), refresh=args.refresh_lineups), kickoff)
         rep.quality["lineups_s"] = time.monotonic() - t3
+    reads: list[hud.Read] = []
+    if not args.no_hud and have_video:
+        t4 = time.monotonic()
+        reads = hud.clean(hud.read(str(p["video"]), refresh=args.refresh_hud))
+        rep.quality["hud_s"] = time.monotonic() - t4
     found = _recording(args.id, screens, det, p["video"] if have_video else None, kickoff,
                        float(positions["t"].max()) if len(positions) else 0.0)
     rec = meta.apply(found.recording, meta.load_overrides(args.meta))
     for note in found.notes:
         print("@note", note, flush=True)
     rep.quality.update(_possession_check(rec, rep, screens))
+    goals = hud.goals(reads) if reads else []
+    rep.events = pd.concat([rep.events, _goal_events(rec, rep, goals)], ignore_index=True)
+    rep.quality.update(_hud_check(reads, goals, screens, rep))
+    rep.quality.update(_passes_check(rec, rep, screens))
     if det is not None:
         _lineups(rec, rep, screens, det, p["video"], Path(args.media))
     stage("gravando")
     with closing(store.connect(Path(args.db))) as con:
-        store.save(con, rec, rep, duration, screens, det)
+        store.save(con, rec, rep, duration, screens, det, reads)
     for s in screens:
         print(f"game {s.moment} screen at {s.t:.0f}s: {s.home_goals}-{s.away_goals},",
               f"possession {s.value(gamestats.POSSESSION)}, {len(s.stats)} stats, coaches {s.coaches}")
@@ -109,6 +129,57 @@ def _possession_check(rec: recordings.Recording, rep: report.Report,
             continue
         game_a = (game[0] if home_is_a else game[1]) / sum(game)
         out[f"possession_error_{s.moment}"] = 100 * (row["a_s"].iloc[0] / known - game_a)
+    return out
+
+
+def _goal_events(rec: recordings.Recording, rep: report.Report, goals: list[hud.Goal]) -> pd.DataFrame:
+    """Goals read on the HUD as events of the scoring radar team (no position)."""
+    team_of = {tm.side: k for k, tm in rec.teams.items()}
+    h2 = rep.half2_start_s
+    return pd.DataFrame([{"t_s": g.t, "half": 2 if h2 is not None and g.t >= h2 else 1, "seq": pd.NA,
+                          "team": team_of[g.side], "type": "goal", "role": pd.NA, "to_role": pd.NA,
+                          "x": np.nan, "y": np.nan, "end_x": np.nan, "end_y": np.nan} for g in goals],
+                        columns=rep.events.columns)
+
+
+def _hud_check(reads: list[hud.Read], goals: list[hud.Goal], screens: list[gamestats.Screen],
+               rep: report.Report) -> dict[str, float]:
+    """Share of the analysed time with a game clock, and whether the HUD's goals
+    add up to each stats screen's score (1 yes, 0 no)."""
+    out = {"clock_share": 0.0}
+    if len(rep.frames):
+        game = hud.game_time(reads, rep.frames["t_s"].to_numpy()) if reads else np.full(len(rep.frames), np.nan)
+        out["clock_share"] = float(np.isfinite(game).mean())
+    for s in screens:
+        if s.home_goals is None or s.away_goals is None:
+            continue
+        before = [g for g in goals if g.t <= s.t]
+        score = (before[-1].home, before[-1].away) if before else (0, 0)
+        out[f"hud_goals_ok_{s.moment}"] = float(score == (s.home_goals, s.away_goals))
+    return out
+
+
+PASSES = ("passes",)
+PASSES_OK = ("passes certos",)
+
+
+def _passes_check(rec: recordings.Recording, rep: report.Report,
+                  screens: list[gamestats.Screen]) -> dict[str, float]:
+    """Detected minus game passes (attempted and completed) per radar team, in
+    percent of the game's: half-time screen vs half 1, full-time vs the match."""
+    out = {}
+    ev = rep.events
+    for s in screens:
+        half = ev["half"] == 1 if s.moment == "half" else np.ones(len(ev), bool)
+        for names, types, key in ((PASSES, ("pass", "pass_lost"), "passes"), (PASSES_OK, ("pass",), "passes_ok")):
+            game = s.value(names)
+            if game is None:
+                continue
+            for k, tm in rec.teams.items():
+                g = game[0] if tm.side == "home" else game[1]
+                n = int((half & (ev["team"] == k) & ev["type"].isin(types)).sum())
+                if g:
+                    out[f"{key}_error_{s.moment}_{k}"] = 100 * (n - g) / g
     return out
 
 
@@ -156,8 +227,8 @@ def process(args: argparse.Namespace) -> None:
         print(f"no match: the radar shows for {frames / fps:.0f} s", flush=True)
         sys.exit(NO_MATCH)
     args.positions = None
-    args.refresh_game_stats = args.refresh_lineups = args.refresh
-    args.no_game_stats = args.no_lineups = False
+    args.refresh_game_stats = args.refresh_lineups = args.refresh_hud = args.refresh
+    args.no_game_stats = args.no_lineups = args.no_hud = False
     build(args)
 
 
@@ -283,6 +354,8 @@ def main(argv: list[str] | None = None) -> None:
     b.add_argument("--no-lineups", action="store_true",
                    help="skip reading the lineup / instructions screens (OCR, cached)")
     b.add_argument("--refresh-lineups", action="store_true", help="read them again")
+    b.add_argument("--no-hud", action="store_true", help="skip reading the HUD clock and score (OCR, cached)")
+    b.add_argument("--refresh-hud", action="store_true", help="read it again")
     b.set_defaults(func=build)
 
     pr = sub.add_parser("process", help="a new recording end to end: radar, analysis, screens")

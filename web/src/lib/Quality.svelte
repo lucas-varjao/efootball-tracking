@@ -1,8 +1,10 @@
 <script lang="ts">
   import { clock, fmt, pct } from './format';
 
-  let { q }: { q: Record<string, number> } = $props();
+  let { q, codes = { a: 'A', b: 'B' } }: { q: Record<string, number>; codes?: Record<string, string> } = $props();
 
+  const MOMENT = { half: '1º tempo', full: 'jogo' } as const;
+  const signed = (e: number, unit: string) => `${e >= 0 ? '+' : '−'}${fmt(Math.abs(e), 1)} ${unit}`;
   const rows = $derived([
     ['Frames com radar', fmt(q.radar_frames ?? 0, 0), 'frames do vídeo em que o radar estava na tela'],
     ['Tempo analisado', clock(q.analysed_s ?? 0), 'tempo com os 22 jogadores posicionados (amostrado a 10 Hz)'],
@@ -17,11 +19,33 @@
       .map((m) => {
         const e = q[`possession_error_${m}`];
         return [
-          `Erro da posse (${m === 'half' ? '1º tempo' : 'jogo'})`,
-          `${e >= 0 ? '+' : '−'}${fmt(Math.abs(e), 1)} pts`,
+          `Erro da posse (${MOMENT[m]})`,
+          signed(e, 'pts'),
           'posse estimada pelo radar menos a da tela de estatísticas do jogo',
         ];
       }),
+    ...(q.dead_share !== undefined
+      ? [['Bola parada', pct(q.dead_share), 'tempo analisado com a bola parada (fora de todas as médias)']]
+      : []),
+    ...(q.clock_share !== undefined
+      ? [['Relógio do HUD', pct(q.clock_share), 'tempo analisado com o minuto do jogo lido no placar']]
+      : []),
+    ...(['half', 'full'] as const)
+      .filter((m) => q[`hud_goals_ok_${m}`] !== undefined)
+      .map((m) => [
+        `Gols do HUD (${MOMENT[m]})`,
+        q[`hud_goals_ok_${m}`] ? 'conferem' : 'não conferem',
+        'gols lidos no placar do HUD contra o placar da tela de estatísticas',
+      ]),
+    ...(['full', 'half'] as const).flatMap((m) =>
+      (['a', 'b'] as const)
+        .filter((t) => q[`passes_error_${m}_${t}`] !== undefined)
+        .map((t) => [
+          `Passes ${codes[t]} (${MOMENT[m]})`,
+          `${signed(q[`passes_error_${m}_${t}`], '%')} · certos ${signed(q[`passes_ok_error_${m}_${t}`] ?? 0, '%')}`,
+          'passes detectados menos os da tela de estatísticas do jogo, em % dos do jogo',
+        ]),
+    ),
   ]);
 </script>
 

@@ -323,7 +323,7 @@
 
           <section class="card">
             <h2>Qualidade dos dados</h2>
-            <Quality q={rep.quality} />
+            <Quality q={rep.quality} codes={{ a: teamName('a').code, b: teamName('b').code }} />
           </section>
           {/if}
         {:catch err}
