@@ -1,10 +1,12 @@
-"""Match report: tracks -> sides and halves, possession, roles, formations,
-block metrics and heatmaps, as tables ready for store.py.
+"""Match report: tracks -> sides and halves, possession, dead ball, roles,
+formations, block metrics, heatmaps, ball events and extra team metrics, as
+tables ready for store.py.
 
 Halves are 1 and 2, with 0 meaning the whole match. Phases are "all", "in"
 (the team has the ball) and "out" (the other team has it); frames whose
-possession is unknown only count in "all". Positions are normalized: each
-team attacks toward x = 105.
+possession is unknown only count in "all". Dead-ball frames (from a stoppage
+to the restart, states.py) count in no aggregate. Positions are normalized:
+each team attacks toward x = 105.
 """
 
 from dataclasses import dataclass, field
@@ -12,12 +14,13 @@ from dataclasses import dataclass, field
 import numpy as np
 import pandas as pd
 
-from . import formation, metrics, phases, track
+from . import events, formation, metrics, phases, states, tactics, track
 from .radar import TEAMS
 
 SAMPLE_HZ = 10          # analysis rate; tracks are at the video rate
 WINDOW_S = 5.0          # time series resolution
 PHASES = ("all", "in", "out")
+ROLE_MAX_DT_S = 0.5     # an event takes the roles of the nearest analysed frame this close
 
 
 @dataclass
@@ -29,6 +32,10 @@ class Report:
     windows: pd.DataFrame       # team, t_start, half, possession, metrics...
     possession: pd.DataFrame    # half, a_s, b_s, unknown_s
     heatmaps: pd.DataFrame      # team, half, phase, role, counts (seconds per cell, row-major)
+    frames: pd.DataFrame        # t_s, half, possession, dead, ball_x, ball_y, players (bytes): table `frames`
+    events: pd.DataFrame        # t_s, half, seq, team, type, role, to_role, x, y, end_x, end_y
+    sequences: pd.DataFrame     # as the `sequences` table, without match_id
+    team_metrics: pd.DataFrame  # team, half, phase, metric, value
     quality: dict[str, float] = field(default_factory=dict)
 
 
@@ -46,9 +53,45 @@ def _subsets(half: np.ndarray, phase: np.ndarray):
                 yield h, ph, m
 
 
+def _norm(xy: np.ndarray, attacks_right: np.ndarray) -> np.ndarray:
+    """(n, k, 2) or (n, 2) positions for a side that attacks right where attacks_right."""
+    ar = attacks_right[:, None] if xy.ndim == 3 else attacks_right
+    x, y = phases.normalize(xy[..., 0], xy[..., 1], ar)
+    return np.stack([x, y], axis=-1)
+
+
+def _pack(players: np.ndarray) -> list[bytes]:
+    """(n, 22, 2) metres -> per frame 44 little-endian int16 decimetres."""
+    dm = np.clip(np.round(players * 10), -32768, 32767).astype("<i2")
+    return [row.tobytes() for row in dm.reshape(len(dm), -1)]
+
+
+def _roles_of(ev: pd.DataFrame, frames: np.ndarray, seg: np.ndarray, numbers: dict[str, np.ndarray],
+              seg_of: pd.Series, fps: float) -> pd.DataFrame:
+    """Report roles of the events' slots, from the nearest analysed frame of the same segment."""
+    ev = ev.copy()
+    ev["role"] = ev["to_role"] = pd.NA
+    if not len(ev) or not len(frames):
+        return ev
+    i = np.clip(np.searchsorted(frames, ev["frame"].to_numpy()), 0, len(frames) - 1)
+    prev = np.clip(i - 1, 0, len(frames) - 1)
+    f = ev["frame"].to_numpy()
+    i = np.where(np.abs(frames[prev] - f) < np.abs(frames[i] - f), prev, i)
+    ok = (np.abs(frames[i] - f) <= ROLE_MAX_DT_S * fps) & (seg[i] == seg_of.loc[f].to_numpy())
+    for col, slot_col, mask in (("role", "slot", ok), ("to_role", "to_slot", ok & (ev["type"] == "pass"))):
+        out = []
+        for k, (team, slot) in enumerate(zip(ev["team"], ev[slot_col], strict=True)):
+            out.append(int(numbers[team][i[k], slot]) if mask[k] and slot >= 0 else pd.NA)
+        ev[col] = pd.array(out, dtype="Int64")
+    return ev
+
+
 def build(tr: track.Tracks, fps: float) -> Report:
     hv = phases.halves(phases.side_scores(tr.players))
-    poss = phases.possession(tr.players, tr.ball, fps, tr.ring).set_index("frame")
+    poss_df = phases.possession(tr.players, tr.ball, fps, tr.ring)
+    st = states.classify(tr.players, tr.ball, poss_df, fps).set_index("frame")
+    poss = poss_df.set_index("frame")
+    ball_ix = tr.ball.set_index("frame")
 
     # Sampled frames in which both teams have all 11 slots.
     step = max(1, round(fps / SAMPLE_HZ))
@@ -59,45 +102,55 @@ def build(tr: track.Tracks, fps: float) -> Report:
     a_left = hv.loc[seg, "a_left"].to_numpy().astype(bool)
     t = frames / fps
     owner = poss.loc[frames, "possession"].to_numpy()
+    dead = st.loc[frames, "dead"].to_numpy().astype(bool)
+    since = st.loc[frames, "since_change_s"].to_numpy(dtype=float)
+    live = ~dead
+    ball_raw = ball_ix.loc[frames, ["x", "y"]].to_numpy(dtype=float)
+    raw = {team: _team_frames(tr.players, team, frames) for team in TEAMS}
 
-    rows_ph, rows_roles, rows_win, rows_heat = [], [], [], []
+    rows_ph, rows_roles, rows_win, rows_heat, rows_tm = [], [], [], [], []
+    numbers, in_a_frame = {}, {}
     for team in TEAMS:
-        xy = _team_frames(tr.players, team, frames)
+        other = TEAMS[1] if team == TEAMS[0] else TEAMS[0]
         attacks_right = a_left if team == TEAMS[0] else ~a_left
-        x, y = phases.normalize(xy[:, :, 0], xy[:, :, 1], attacks_right[:, None])
-        xy = np.stack([x, y], axis=2)
-        roles, templates = formation.assign_roles(xy, seg)
+        xy = _norm(raw[team], attacks_right)
+        roles, templates = formation.assign_roles(xy, seg, fit=live)
         number = np.concatenate([[1], formation.role_order(templates)])[roles]   # 1 = GK
+        numbers[team] = number
         phase = np.where(owner == team, "in", np.where(owner == "", "", "out"))
 
         # Role order per frame: (n, 11) slot index of role number 1..11.
         by_role = np.argsort(number, axis=1)
-        pos = np.take_along_axis(xy, by_role[:, :, None], axis=1)
+        pos_all = np.take_along_axis(xy, by_role[:, :, None], axis=1)
+        in_a_frame[team] = _norm(np.take_along_axis(raw[team], by_role[:, :, None], axis=1), a_left)
+        opp_all = _norm(raw[other], attacks_right)
+        ball_all = _norm(ball_raw, attacks_right)
+
+        # Aggregates: open play only.
+        pos, opp, ball, ph, hf, tl, sc = (a[live] for a in (pos_all, opp_all, ball_all, phase, half, t, since))
         out = pos[:, 1:]
         rel = out - out.mean(axis=1, keepdims=True)
-
-        whole_out = phase == "out"
+        whole_out = ph == "out"
         lines = formation.lines(rel[whole_out if whole_out.any() else slice(None)].mean(axis=0)[:, 0])
-        back_line = len(lines[0])
-        blk = metrics.block(out, back_line)
+        blk = metrics.block(out, len(lines[0]))
 
-        for h, ph, m in _subsets(half, phase):
+        for h, p, m in _subsets(hf, ph):
             groups = formation.lines(rel[m].mean(axis=0)[:, 0])
             line_of = {k: i for i, g in enumerate(groups) for k in g}
-            rows_ph.append({"team": team, "half": h, "phase": ph, "label": formation.label(groups),
+            rows_ph.append({"team": team, "half": h, "phase": p, "label": formation.label(groups),
                             "seconds": m.sum() / SAMPLE_HZ,
                             **{k: float(v[m].mean()) for k, v in blk.items()}})
             mean = pos[m].mean(axis=0)
             for r in range(track.PLAYERS):
-                rows_roles.append({"team": team, "half": h, "phase": ph, "role": r + 1,
+                rows_roles.append({"team": team, "half": h, "phase": p, "role": r + 1,
                                    "line": 0 if r == 0 else line_of[r - 1] + 1,
                                    "x": float(mean[r, 0]), "y": float(mean[r, 1])})
                 heat = metrics.heatmap(pos[m, r, 0], pos[m, r, 1], 1 / SAMPLE_HZ)
-                rows_heat.append({"team": team, "half": h, "phase": ph, "role": r + 1,
+                rows_heat.append({"team": team, "half": h, "phase": p, "role": r + 1,
                                   "counts": heat.round(2).ravel().tolist()})
 
-        w = pd.DataFrame({"t_start": np.floor(t / WINDOW_S) * WINDOW_S, "half": half,
-                          "known": owner != "", "has": owner == team, **blk})
+        w = pd.DataFrame({"t_start": np.floor(tl / WINDOW_S) * WINDOW_S, "half": hf,
+                          "known": ph != "", "has": ph == "in", **blk})
         g = w.groupby("t_start")
         win = g[list(metrics.METRICS)].mean()
         win["half"] = g["half"].agg(lambda s: int(s.mode().iloc[0]))
@@ -105,19 +158,42 @@ def build(tr: track.Tracks, fps: float) -> Report:
         win["team"] = team
         rows_win.append(win.reset_index())
 
+        values = tactics.per_frame(pos, opp, ball, lines)
+        rows_tm.append(tactics.aggregate(values, hf, ph, sc).assign(team=team))
+
+    seg_of = tr.ball.set_index("frame")["segment"]
+    # Segments too short to track any player have no side: they take the previous one's.
+    side = hv[["half", "a_left"]].reindex(np.arange(int(seg_of.max()) + 1)).ffill().bfill()
+    ctx = pd.DataFrame({"frame": tr.ball["frame"].to_numpy(),
+                        "half": side.loc[tr.ball["segment"], "half"].to_numpy().astype(int),
+                        "a_left": side.loc[tr.ball["segment"], "a_left"].to_numpy().astype(bool)})
+    ev, seqs = events.detect(tr.players, tr.ball, poss_df, st.reset_index(), ctx, fps)
+    rows_tm.append(events.team_metrics(ev, seqs, ctx))
+    ev = _roles_of(ev, frames, seg, numbers, seg_of, fps)
+    ev = ev.assign(t_s=ev["t"])[["t_s", "half", "seq", "team", "type", "role", "to_role",
+                                 "x", "y", "end_x", "end_y"]]
+
     known = owner != ""
     rows_poss = []
     for h in (0, 1, 2):
-        m = half == h if h else np.ones(len(half), bool)
+        m = (half == h if h else np.ones(len(half), bool)) & live
         if m.any():
             rows_poss.append({"half": h, **{f"{tm}_s": (m & (owner == tm)).sum() / SAMPLE_HZ for tm in TEAMS},
                               "unknown_s": (m & ~known).sum() / SAMPLE_HZ})
+    ball_a = _norm(ball_raw, a_left)
+    frames_df = pd.DataFrame({
+        "t_s": t, "half": half, "possession": owner, "dead": dead,
+        "ball_x": ball_a[:, 0], "ball_y": ball_a[:, 1],
+        "players": _pack(np.concatenate([in_a_frame[TEAMS[0]], in_a_frame[TEAMS[1]]], axis=1))})
     h2 = hv[hv["half"] == 2]
     quality = {**tr.quality,
                "analysed_s": len(frames) / SAMPLE_HZ,
-               "possession_known_share": float(known.mean()) if len(known) else 0.0,
+               "dead_share": float(dead.mean()) if len(dead) else 0.0,
+               "possession_known_share": float(known[live].mean()) if live.any() else 0.0,
                "possession_control_share": float((poss["control"] != "").mean())}
+    tm = pd.concat(rows_tm, ignore_index=True)
     return Report(fps, float(h2["first"].min() / fps) if len(h2) else None,
                   pd.DataFrame(rows_ph), pd.DataFrame(rows_roles),
                   pd.concat(rows_win, ignore_index=True), pd.DataFrame(rows_poss),
-                  pd.DataFrame(rows_heat), quality)
+                  pd.DataFrame(rows_heat), frames_df, ev, seqs,
+                  tm[["team", "half", "phase", "metric", "value"]], quality)

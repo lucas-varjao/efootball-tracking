@@ -34,6 +34,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/matches", s.matches)
 	mux.HandleFunc("GET /api/matches/{id}", s.report)
 	mux.HandleFunc("GET /api/matches/{id}/heatmaps", s.heatmaps)
+	mux.HandleFunc("GET /api/matches/{id}/frames", s.frames)
 	mux.HandleFunc("GET /api/matches/{id}/sheet", s.getSheet)
 	mux.HandleFunc("PUT /api/matches/{id}/sheet", s.putSheet)
 	mux.HandleFunc("POST /api/matches/{id}/process", s.process)

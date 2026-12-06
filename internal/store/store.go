@@ -15,7 +15,7 @@ import (
 )
 
 // SchemaVersion is the PRAGMA user_version this code reads (store.SCHEMA_VERSION in Python).
-const SchemaVersion = 3
+const SchemaVersion = 4
 
 // ErrNotFound is returned for an unknown match id.
 var ErrNotFound = errors.New("match not found")
@@ -159,15 +159,19 @@ type Possession struct {
 }
 
 type Report struct {
-	Match      Match              `json:"match"`
-	Teams      []Team             `json:"teams"`
-	Phases     []Phase            `json:"phases"`
-	Roles      []Role             `json:"roles"`
-	Windows    []Window           `json:"windows"`
-	Possession []Possession       `json:"possession"`
-	Quality    map[string]float64 `json:"quality"`
-	Game       []GameScreen       `json:"game"`
-	Lineups    Lineups            `json:"lineups"`
+	Match       Match              `json:"match"`
+	Teams       []Team             `json:"teams"`
+	Phases      []Phase            `json:"phases"`
+	Roles       []Role             `json:"roles"`
+	Windows     []Window           `json:"windows"`
+	Possession  []Possession       `json:"possession"`
+	Quality     map[string]float64 `json:"quality"`
+	Game        []GameScreen       `json:"game"`
+	Lineups     Lineups            `json:"lineups"`
+	Clock       []ClockRead        `json:"clock"`
+	Sequences   []Sequence         `json:"sequences"`
+	Events      []MatchEvent       `json:"events"`
+	TeamMetrics []TeamMetric       `json:"team_metrics"`
 }
 
 type Heatmap struct {
@@ -322,6 +326,18 @@ func (s *Store) Report(ctx context.Context, id string) (*Report, error) {
 		return nil, err
 	}
 	if r.Lineups, err = s.lineups(ctx, tx, id); err != nil {
+		return nil, err
+	}
+	if r.Clock, err = clockReads(ctx, tx, id); err != nil {
+		return nil, err
+	}
+	if r.Sequences, err = sequences(ctx, tx, id); err != nil {
+		return nil, err
+	}
+	if r.Events, err = events(ctx, tx, id); err != nil {
+		return nil, err
+	}
+	if r.TeamMetrics, err = teamMetrics(ctx, tx, id); err != nil {
 		return nil, err
 	}
 	return r, nil

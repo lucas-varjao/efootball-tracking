@@ -10,6 +10,8 @@
     type TeamKey,
   } from './lib/api';
   import CatalogPage from './lib/CatalogPage.svelte';
+  import EventsCard from './lib/EventsCard.svelte';
+  import TacticsCard from './lib/TacticsCard.svelte';
   import FormationPitch from './lib/FormationPitch.svelte';
   import GameStats from './lib/GameStats.svelte';
   import HeatmapPitch from './lib/HeatmapPitch.svelte';
@@ -272,9 +274,11 @@
 
           <section class="card">
             <h2>Bloco com e sem a bola</h2>
-            <p class="muted small">Médias de {HALF_LABEL[half].toLowerCase()}. Métricas dos 10 jogadores de linha, em metros.</p>
+            <p class="muted small">Médias de {HALF_LABEL[half].toLowerCase()}. Métricas dos 10 jogadores de linha, em metros, só com a bola rolando.</p>
             <PhaseTable phases={rep.phases} teams={rep.teams} {half} />
           </section>
+
+          <TacticsCard {rep} {half} />
 
           <section class="card">
             <div class="row">
@@ -288,7 +292,7 @@
               </div>
             </div>
             <p class="muted small">
-              Médias a cada 5 s do tempo da gravação; falhas na linha são replays e cortes sem radar.
+              Médias a cada 5 s do tempo da gravação; falhas na linha são replays, cortes sem radar e bola parada.
               {#if metric === 'possession'}Cada coluna divide a posse da janela entre os dois times.{/if}
             </p>
             <div class="legend">
@@ -297,6 +301,12 @@
               {/each}
             </div>
             <Timeline windows={rep.windows} teams={rep.teams} half2={rep.match.half2_start_s} {metric} />
+          </section>
+
+          <section class="card">
+            <h2>Eventos</h2>
+            <p class="muted small">Lances da bola detectados no radar e gols do placar; clique num lance para ver o replay.</p>
+            <EventsCard {rep} />
           </section>
 
           {#if rep.game.length}
@@ -309,7 +319,7 @@
 
           <section class="card">
             <h2>Qualidade dos dados</h2>
-            <Quality q={rep.quality} />
+            <Quality q={rep.quality} codes={{ a: teamName('a').code, b: teamName('b').code }} />
           </section>
           {/if}
         {:catch err}

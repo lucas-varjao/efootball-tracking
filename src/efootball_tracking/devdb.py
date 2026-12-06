@@ -3,8 +3,9 @@
 Every table the pipeline writes gets plausible rows (roles and heatmaps for each
 half and phase, 5 s windows, the game's stats screens, lineups, instructions),
 so every page of the dashboard has something to show. About one match in ten
-has no full-time screen, the "no score" case. The same seed gives the same
-database.
+has no full-time screen, the "no score" case. The version 4 tables (clock,
+sequences, events, team metrics, and the 10 Hz tracks for the newest few matches)
+come from devdb_tactics. The same seed gives the same database.
 """
 
 import json
@@ -15,8 +16,10 @@ from pathlib import Path
 
 import numpy as np
 
-from . import store
+from . import devdb_tactics, store
 from .metrics import HEAT_CELL, HEAT_SHAPE, PITCH_M
+
+FRAMES_MATCHES = 3
 
 CLUBS = [("BAR", "Barcelona"), ("MUN", "Manchester United"), ("AVI", "Avispa Fukuoka"),
          ("UDI", "Udinese"), ("RMA", "Real Madrid"), ("FLA", "Flamengo"), ("PAL", "Palmeiras"),
@@ -53,7 +56,7 @@ def heatmap(x: float, y: float, seconds: float) -> list[float]:
     return [v or 0 for v in (g / g.sum() * seconds).round(1).ravel().tolist()]
 
 
-def _match(con: sqlite3.Connection, rnd: random.Random, when: datetime) -> None:
+def _match(con: sqlite3.Connection, rnd: random.Random, when: datetime, frames: bool) -> None:
     mid = when.strftime("%Y-%m-%d_%H-%M-%S")
     duration = rnd.uniform(880, 1000)
     half2 = duration / 2 + rnd.uniform(-20, 20)
@@ -135,10 +138,18 @@ def _match(con: sqlite3.Connection, rnd: random.Random, when: datetime) -> None:
         (mid, slot, rnd.choice(INSTRUCTIONS), None)
         for slot in ("attack1", "attack2", "defence1", "defence2")])
 
+    team_of = {s: t for t, s in sides.items()}
+    scored = [(half, team_of[s]) for s in ("home", "away")
+              for half, n in ((1, half_goals[s]), (2, goals[s] - half_goals[s])) for _ in range(n)]
+    spots = {t: np.array([p[1:] for p in shape(forms[t], "all")]) for t in "ab"}
+    devdb_tactics.fill(con, random.Random(rnd.random()), mid, duration, half2, spots, share, scored,
+                       sides, frames)
+
 
 def generate(path: Path, matches: int = 300, seed: int = 1,
-             last: datetime = datetime(2026, 12, 5, 22, 0)) -> None:
-    """Writes path from scratch: matches made-up matches, newest at last, going back in time."""
+             last: datetime = datetime(2026, 12, 5, 22, 0), frames: int = FRAMES_MATCHES) -> None:
+    """Writes path from scratch: matches made-up matches, newest at last, going back in time.
+    Only the `frames` newest get the 10 Hz tracks (about 10 rows a second): they dominate the size."""
     path.unlink(missing_ok=True)
     for suffix in ("-wal", "-shm"):
         Path(f"{path}{suffix}").unlink(missing_ok=True)
@@ -147,8 +158,8 @@ def generate(path: Path, matches: int = 300, seed: int = 1,
     try:
         con.execute("BEGIN")
         when = last
-        for _ in range(matches):
-            _match(con, rnd, when)
+        for i in range(matches):
+            _match(con, rnd, when, i < frames)
             when -= timedelta(hours=rnd.randint(4, 40), minutes=rnd.randint(0, 59))
         con.execute("COMMIT")
     finally:

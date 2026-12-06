@@ -60,7 +60,9 @@ func run() error {
 		*p = abs
 	}
 	command := strings.Fields(*pipeline)
-	if _, err := os.Stat(*dbPath); errors.Is(err, fs.ErrNotExist) && len(command) > 0 {
+	// init also brings an existing database up to the pipeline's schema (new
+	// tables are additive), which a new image needs before store.Open checks the version.
+	if len(command) > 0 {
 		if err := initReports(ctx, command, *workdir, *dbPath); err != nil {
 			return err
 		}
@@ -113,7 +115,7 @@ func run() error {
 	return nil
 }
 
-// initReports creates the empty report database, whose schema the pipeline owns.
+// initReports creates the report database, or upgrades it, whose schema the pipeline owns.
 func initReports(ctx context.Context, command []string, dir, db string) error {
 	args := append(append([]string{}, command[1:]...), "init", "--db", db)
 	cmd := exec.CommandContext(ctx, command[0], args...)
@@ -121,6 +123,6 @@ func initReports(ctx context.Context, command []string, dir, db string) error {
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("create %s: %w: %s", db, err, out)
 	}
-	slog.Info("created report database", "db", db)
+	slog.Info("report database ready", "db", db)
 	return nil
 }

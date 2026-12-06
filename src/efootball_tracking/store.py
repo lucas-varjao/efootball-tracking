@@ -12,6 +12,9 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 
+import pandas as pd
+
+from . import hud
 from .gamestats import Screen
 from .lineup import Detected, pitch_xy
 from .metrics import HEAT_CELL
@@ -19,7 +22,7 @@ from .recordings import Recording
 from .report import Report
 
 DB = Path("data/efb.sqlite")
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 SCHEMA = (Path(__file__).parent / "schema.sql").read_text()
 
@@ -44,7 +47,8 @@ def _none(v):
 
 
 def save(con: sqlite3.Connection, rec: Recording, rep: Report, duration_s: float,
-         screens: Sequence[Screen] = (), lineups: Detected | None = None) -> None:
+         screens: Sequence[Screen] = (), lineups: Detected | None = None,
+         clock: Sequence[hud.Read] = ()) -> None:
     con.execute("BEGIN IMMEDIATE")
     try:
         con.execute("DELETE FROM matches WHERE id = ?", (rec.id,))
@@ -76,10 +80,37 @@ def save(con: sqlite3.Connection, rec: Recording, rep: Report, duration_s: float
                 (rec.id, s.moment, i, name, h, a) for i, (name, h, a) in enumerate(s.stats)])
         if lineups is not None:
             _save_lineups(con, rec.id, lineups)
+        _save_v4(con, rec.id, rep, clock)
         con.execute("COMMIT")
     except BaseException:
         con.execute("ROLLBACK")
         raise
+
+
+def _opt(v):
+    """NaN / pandas NA -> NULL, numpy scalars -> Python."""
+    if v is None or v is pd.NA or (isinstance(v, float) and math.isnan(v)):
+        return None
+    return v.item() if hasattr(v, "item") else v
+
+
+def _save_v4(con: sqlite3.Connection, match_id: str, rep: Report, clock: Sequence[hud.Read]) -> None:
+    con.executemany("INSERT INTO clock VALUES (?, ?, ?, ?, ?)",
+                    [(match_id, r.t, r.game_s, r.home, r.away) for r in clock])
+    con.executemany("INSERT INTO sequences VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", [
+        (match_id, int(s.seq), s.team, int(s.half), float(s.t_start), float(s.t_end), s.start_how,
+         s.end_how, float(s.start_x), float(s.start_y), float(s.end_x), float(s.end_y), float(s.max_x),
+         int(s.passes)) for s in rep.sequences.itertuples()])
+    ev = rep.events.sort_values("t_s", kind="stable")
+    con.executemany("INSERT INTO events VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", [
+        (match_id, i, float(e.t_s), int(e.half), _opt(e.seq), e.team, e.type, _opt(e.role), _opt(e.to_role),
+         _opt(e.x), _opt(e.y), _opt(e.end_x), _opt(e.end_y)) for i, e in enumerate(ev.itertuples())])
+    con.executemany("INSERT INTO team_metrics VALUES (?, ?, ?, ?, ?, ?)", [
+        (match_id, m.team, int(m.half), m.phase, m.metric, float(m.value))
+        for m in rep.team_metrics.itertuples() if not math.isnan(m.value)])
+    con.executemany("INSERT INTO frames VALUES (?, ?, ?, ?, ?, ?, ?, ?)", [
+        (match_id, float(f.t_s), int(f.half), f.possession, int(f.dead), _opt(f.ball_x), _opt(f.ball_y),
+         f.players) for f in rep.frames.itertuples()])
 
 
 def _save_lineups(con: sqlite3.Connection, match_id: str, det: Detected) -> None:
