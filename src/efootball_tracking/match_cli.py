@@ -13,7 +13,7 @@ import numpy as np
 import pandas as pd
 
 from . import cli as radar_cli
-from . import gamestats, lineup, meta, radar, recordings, report, store, track
+from . import devdb, gamestats, lineup, meta, radar, recordings, report, store, track
 from . import palette as pal
 from .video import probe_fps, read_frames
 
@@ -295,6 +295,13 @@ def main(argv: list[str] | None = None) -> None:
     i = sub.add_parser("init", help="create the report database (empty) if missing")
     i.add_argument("--db", default=str(store.DB))
     i.set_defaults(func=lambda a: store.connect(Path(a.db)).close())
+
+    dv = sub.add_parser("devdb", help="a report database of made-up matches, for the dashboard")
+    dv.add_argument("--db", default="data/dev/efb.sqlite", help="rewritten from scratch")
+    dv.add_argument("--matches", type=int, default=300)
+    dv.add_argument("--seed", type=int, default=1)
+    dv.set_defaults(func=lambda a: (devdb.generate(Path(a.db), a.matches, a.seed),
+                                    print(f"{a.matches} partidas em {a.db}")))
 
     lu = sub.add_parser("lineup", help="print what the lineup screens give (no report, no images)")
     lu.add_argument("id")

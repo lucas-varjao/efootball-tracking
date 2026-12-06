@@ -2,7 +2,7 @@
 CONTAINER_CLI ?= podman
 PUSH_IMAGES ?= false
 
-.PHONY: web dash test check serve images deploy
+.PHONY: web dash test check serve devdb serve-dev images deploy
 
 web:
 	pnpm -C web install --frozen-lockfile
@@ -26,6 +26,15 @@ check:
 # Dashboard with the processing queue: recordings copied into data/inbox are processed.
 serve: dash
 	bin/efb-dash -inbox data/inbox
+
+# 300 made-up matches in data/dev (no recordings needed), to work on the dashboard.
+devdb:
+	uv run efb-match devdb --db data/dev/efb.sqlite
+
+# The dashboard over data/dev on 127.0.0.1:8766, processing off; make devdb first.
+serve-dev: dash
+	mkdir -p data/dev/media
+	bin/efb-dash -addr 127.0.0.1:8766 -db data/dev/efb.sqlite -app data/dev/efb-app.sqlite -media data/dev/media -pipeline ""
 
 # Builds the image tagged with VERSION and latest; pushes when PUSH_IMAGES=true.
 images:
