@@ -289,6 +289,34 @@ def _visible_fill(crop_bgr: np.ndarray, c: Candidate, covers: list[tuple[float, 
     return np.median(lab, axis=0)
 
 
+# The ball marker is a solid yellow disc (r <= ~2 px) inside a dashed yellow
+# ring (r ~4-5 px). The gap between them (r ~3 px) shows the dot of the player
+# carrying the ball, or the panel when the ball is loose.
+_CARRIER_PTS = np.array([(r * np.cos(a), r * np.sin(a)) for r in (2.75, 3.25)
+                         for a in np.linspace(0, 2 * np.pi, 16, endpoint=False)], np.float32)
+CARRIER_MIN_SAMPLES = 6
+
+
+def panel_lab(crop_bgr: np.ndarray) -> np.ndarray:
+    """Median colour of the radar panel (dots are a small share of it)."""
+    x0, y0, x1, y1 = PANEL
+    sub = crop_bgr[y0:y1:3, x0:x1:3].astype(np.float32) / 255.0
+    return np.median(cv2.cvtColor(sub, cv2.COLOR_BGR2Lab).reshape(-1, 3), axis=0)
+
+
+def carrier_fill(crop_bgr: np.ndarray, ball: Dot, markers_px: np.ndarray) -> np.ndarray | None:
+    """Colours seen through the ball marker's gap (Lab per sample), None if too little shows."""
+    xs, ys = ball.x + _CARRIER_PTS[:, 0], ball.y + _CARRIER_PTS[:, 1]
+    h, w = markers_px.shape
+    ix = np.clip(np.rint(xs).astype(int), 0, w - 1)
+    iy = np.clip(np.rint(ys).astype(int), 0, h - 1)
+    keep = ~markers_px[iy, ix]
+    if keep.sum() < CARRIER_MIN_SAMPLES:
+        return None
+    bgr = _sample(crop_bgr.astype(np.float32) / 255.0, xs[keep], ys[keep])
+    return cv2.cvtColor(bgr.reshape(-1, 1, 3), cv2.COLOR_BGR2Lab).reshape(-1, 3)
+
+
 def _lens_rim(gray: np.ndarray, c: Candidate, o: Candidate) -> float | None:
     """Share of c's rim that shows where it runs inside o's disc (None: no overlap)."""
     xs, ys = c.x + RIM_R_IN * _COS, c.y + RIM_R_IN * _SIN
@@ -348,8 +376,43 @@ def detect(crop_bgr: np.ndarray, palette) -> list[Dot]:
         # of the team the ring belongs to for the whole match.
         dots += [Dot(palette.ring_team or "a", selected.x, selected.y), selected]
     if ball is not None:
+        team = _carrier(crop_bgr, ball, palette, markers_px, dots, count)
+        if team is not None:
+            dots.append(Dot(team, ball.x, ball.y, CARRIER_SCORE))
         dots.append(ball)
     return dots
+
+
+CARRIER_PANEL_DIST = 40.0   # Lab: the colour in the marker's gap must be this far from the panel
+CARRIER_ALL_ROUND = 0.9     # share of the gap samples that must show it
+CARRIER_SCORE = 0.5
+
+
+def _carrier(crop_bgr, ball: Dot, palette, markers_px, dots: list[Dot], count) -> str | None:
+    """Team of the player under the ball marker, whose dot the marker hides.
+
+    Only when no dot (or the selection ring) is already at the ball, and the
+    colour in the gap differs from the panel: then it is the nearest team
+    colour, if closer than the panel. Dark kits look like the panel, so their
+    carrier is missed (tracking keeps him where he was last seen).
+    """
+    if any(_near(d, ball.x, ball.y, BALL_EXCLUDE) for d in dots):
+        return None
+    samples = carrier_fill(crop_bgr, ball, markers_px)
+    if samples is None:
+        return None
+    panel = panel_lab(crop_bgr)
+    # A dot right under the ball fills the whole gap; a neighbour's edge only one side.
+    far = np.linalg.norm(samples - panel, axis=1) >= CARRIER_PANEL_DIST
+    if far.mean() < CARRIER_ALL_ROUND:
+        return None
+    fill = np.median(samples[far], axis=0)
+    d_panel = float(np.linalg.norm(fill - panel))
+    dist = {t: float(np.linalg.norm(fill - np.asarray(c))) for t, c in palette.centres.items()}
+    team = min(dist, key=dist.get)
+    if dist[team] >= d_panel or count[team] >= PLAYERS_PER_TEAM:
+        return None
+    return team
 
 
 def to_metres(x: float, y: float) -> tuple[float, float]:

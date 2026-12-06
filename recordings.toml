@@ -7,7 +7,10 @@
 #
 # Fields: home/away as on the scoreboard (left/right); radar = colour of each
 # team's dots on the radar; played_by = who controlled each side; contents =
-# what the clip has that matters for testing.
+# what the clip has that matters for testing. radar_team = which radar team
+# ("a"/"b" in positions and labels) is home and which is away: "a" is the team
+# with the selection ring. formation = the lineup screen's formations, when
+# the recording shows them (eFootball shows one for defence and one for attack).
 
 [[recording]]
 id = "2026-12-05_15-26-09"
@@ -15,6 +18,7 @@ home = "BAR (Barcelona)"
 away = "MUN (Manchester United)"
 radar = { home = "cyan", away = "magenta" }
 played_by = { home = "Lucas", away = "CPU" }
+radar_team = { a = "home", b = "away" }
 length = "2 min (gameplay 45-120 s, first minutes of a match)"
 contents = ["menus and walk-out before kickoff", "open play"]
 groundtruth = "groundtruth/radar/2026-12-05_15-26-09.json"
@@ -25,6 +29,7 @@ home = "VNZ (Venezia)"
 away = "IRN (Iran)"
 radar = { home = "dark grey", away = "light grey / white" }
 played_by = { home = "Lucas", away = "CPU" }
+radar_team = { a = "home", b = "away" }
 length = "1.5 min"
 contents = ["corner kicks with a crowded box", "night stadium behind the radar", "radar on/off several times"]
 groundtruth = "groundtruth/radar/2026-12-05_15-42-44.json"
@@ -35,15 +40,18 @@ home = "BUR (Burnley)"
 away = "GRF (Al-Gharafa)"
 radar = { home = "claret", away = "gold" }
 played_by = { home = "Lucas", away = "CPU" }
+radar_team = { a = "home", b = "away" }
 length = "1.7 min"
 contents = ["corner kick", "white pitch line and a name banner behind the radar", "gold dots close to the ball colour"]
 groundtruth = "groundtruth/radar/2026-12-05_15-44-38.json"
 
 [[recording]]
 id = "2026-12-05_15-50-45"
-home = "AVI (Aston Villa)"
+home = "AVI (Avispa Fukuoka)"
 away = "UDI (Udinese)"
 radar = { home = "dark navy", away = "white" }
 played_by = { home = "CPU", away = "CPU" }
+radar_team = { a = "home", b = "away" }
+formation = { home = { defence = "4-3-3", attack = "4-2-1-3" }, away = { defence = "3-1-4-2", attack = "3-1-4-2" } }
 length = "16.5 min, full match (ended 4-0), replays and cut-scenes not skipped"
 contents = ["full match, both halves", "goals, replays, half-time"]

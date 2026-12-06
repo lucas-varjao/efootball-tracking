@@ -1,0 +1,100 @@
+// Types and calls of the efb-dash API (internal/store in Go).
+
+export type TeamKey = 'a' | 'b';
+export type Phase = 'all' | 'in' | 'out';
+export type Half = 0 | 1 | 2;
+
+export interface Team {
+  team: TeamKey;
+  side: 'home' | 'away';
+  code: string;
+  name: string;
+  radar_colour: string;
+  played_by: string;
+  lineup_defence: string | null;
+  lineup_attack: string | null;
+}
+
+export interface Metrics {
+  line_height: number;
+  length: number;
+  width: number;
+  area: number;
+  centroid_x: number;
+}
+
+export interface MatchSummary {
+  id: string;
+  duration_s: number;
+  processed_at: string;
+  teams: Team[];
+  possession_a_s: number;
+  possession_b_s: number;
+}
+
+export interface PhaseRow extends Metrics {
+  team: TeamKey;
+  half: Half;
+  phase: Phase;
+  formation: string;
+  seconds: number;
+}
+
+export interface Role {
+  team: TeamKey;
+  half: Half;
+  phase: Phase;
+  role: number;
+  line: number;
+  x: number;
+  y: number;
+}
+
+export interface Window extends Metrics {
+  team: TeamKey;
+  t_start: number;
+  half: Half;
+  possession: number | null;
+}
+
+export interface Possession {
+  half: Half;
+  a_s: number;
+  b_s: number;
+  unknown_s: number;
+}
+
+export interface Report {
+  match: {
+    id: string;
+    fps: number;
+    duration_s: number;
+    half2_start_s: number | null;
+    heat_cell_m: number;
+    processed_at: string;
+  };
+  teams: Team[];
+  phases: PhaseRow[];
+  roles: Role[];
+  windows: Window[];
+  possession: Possession[];
+  quality: Record<string, number>;
+}
+
+export interface Heatmap {
+  role: number;
+  counts: number[];
+}
+
+async function get<T>(path: string): Promise<T> {
+  const res = await fetch(path);
+  if (!res.ok) throw new Error(`${path}: ${res.status} ${await res.text()}`);
+  return res.json() as Promise<T>;
+}
+
+export const listMatches = () => get<MatchSummary[]>('/api/matches');
+export const getReport = (id: string) => get<Report>(`/api/matches/${encodeURIComponent(id)}`);
+export const getHeatmaps = (id: string, team: TeamKey, half: Half, phase: Phase) =>
+  get<Heatmap[]>(
+    `/api/matches/${encodeURIComponent(id)}/heatmaps?team=${team}&half=${half}&phase=${phase}`,
+  );

@@ -2,7 +2,10 @@
 
 import argparse
 import collections
+import os
 import sys
+from concurrent.futures import ProcessPoolExecutor
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import cv2
@@ -10,26 +13,31 @@ import pandas as pd
 
 from . import palette as pal
 from . import radar
-from .video import probe_fps, read_frames
+from .video import probe_fps, probe_frames, read_frames
+
+CHUNK_S = 60.0     # seconds of video per parallel job
 
 
-def extract(args: argparse.Namespace) -> None:
-    fps = probe_fps(args.video)
-    palette = pal.for_video(args.video, refresh=args.recalibrate)
-    print("palette:", palette.centres)
+@dataclass
+class _Chunk:
+    rows: list = field(default_factory=list)
+    counts: collections.Counter = field(default_factory=collections.Counter)
+    sampled: int = 0
+    visible: int = 0
+
+
+def _extract_chunk(video: str, palette, fps: float, first: int, n: int | None, every: int,
+                   debug_video: str | None = None) -> _Chunk:
+    """Frames first, first + every, ... (n of them, or to the end when None)."""
+    out = _Chunk()
     writer = None
-    if args.debug_video:
+    if debug_video:
         crop = radar.RADAR_CROP
-        writer = cv2.VideoWriter(args.debug_video, cv2.VideoWriter.fourcc(*"mp4v"),
-                                 fps / args.every, (crop.w * 4, crop.h * 4))
-    rows = []
-    counts: collections.Counter[tuple[int, int]] = collections.Counter()
-    sampled = visible = 0
-    first = round(args.start * fps)
-    frames = read_frames(args.video, radar.RADAR_CROP, args.start, args.duration, args.every)
-    for i, img in enumerate(frames):
-        sampled += 1
-        frame = first + i * args.every
+        writer = cv2.VideoWriter(debug_video, cv2.VideoWriter.fourcc(*"mp4v"),
+                                 fps / every, (crop.w * 4, crop.h * 4))
+    for i, img in enumerate(read_frames(video, radar.RADAR_CROP, first / fps, every=every, count=n)):
+        out.sampled += 1
+        frame = first + i * every
         if not radar.radar_visible(img):
             if writer is not None:
                 writer.write(radar.draw(img, []))
@@ -37,13 +45,36 @@ def extract(args: argparse.Namespace) -> None:
         dots = radar.detect(img, palette)
         if writer is not None:
             writer.write(radar.draw(img, dots))
-        visible += 1
-        counts[(sum(d.kind == "a" for d in dots), sum(d.kind == "b" for d in dots))] += 1
+        out.visible += 1
+        out.counts[(sum(d.kind == "a" for d in dots), sum(d.kind == "b" for d in dots))] += 1
         for d in dots:
             xm, ym = radar.to_metres(d.x, d.y)
-            rows.append((frame, frame / fps, d.kind, d.x, d.y, xm, ym, d.score))
+            out.rows.append((frame, frame / fps, d.kind, d.x, d.y, xm, ym, d.score))
     if writer is not None:
         writer.release()
+    return out
+
+
+def extract(args: argparse.Namespace) -> None:
+    fps = probe_fps(args.video)
+    palette = pal.for_video(args.video, refresh=args.recalibrate)
+    print("palette:", palette.centres)
+    first = round(args.start * fps)
+    end = probe_frames(args.video) if args.duration is None else first + round(args.duration * fps)
+    if args.debug_video or args.jobs == 1:
+        n = None if args.duration is None else -(-(end - first) // args.every)
+        parts = [_extract_chunk(args.video, palette, fps, first, n, args.every, args.debug_video)]
+    else:
+        step = round(CHUNK_S * fps) // args.every * args.every
+        starts = range(first, end, step)
+        with ProcessPoolExecutor(args.jobs) as pool:
+            jobs = [pool.submit(_extract_chunk, args.video, palette, fps, s,
+                                -(-(min(s + step, end) - s) // args.every), args.every)
+                    for s in starts]
+            parts = [j.result() for j in jobs]
+    rows = [r for p in parts for r in p.rows]
+    counts = sum((p.counts for p in parts), collections.Counter())
+    sampled, visible = sum(p.sampled for p in parts), sum(p.visible for p in parts)
 
     df = pd.DataFrame(rows, columns=["frame", "t", "kind", "x_px", "y_px", "x_m", "y_m", "score"])
     out = Path(args.output)
@@ -85,6 +116,8 @@ def main(argv: list[str] | None = None) -> None:
     e.add_argument("--duration", type=float, default=None, help="seconds")
     e.add_argument("--every", type=int, default=1, help="process one frame in N")
     e.add_argument("--recalibrate", action="store_true", help="relearn the team colours")
+    e.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) // 2),
+                   help="parallel processes, one per minute of video (default: half the CPUs)")
     e.add_argument("--debug-video", help="write an upscaled radar video with detections")
     e.set_defaults(func=extract)
 

@@ -31,8 +31,49 @@ See `README.md` (Portuguese) for the approach and roadmap.
   - `cli.py`: `efb-radar extract` (Parquet of every dot per frame, optional
     debug video), `snap` (one frame to PNG), `calibrate` (relearn colours).
   - `groundtruth.py`, `gt_cli.py`: labels and evaluation (`efb-gt`).
+  - `track.py`: 11 slots per team per frame (Hungarian matching, gaps filled
+    by interpolation); restarts after each radar gap (replays, cut-scenes).
+  - `phases.py`: which goal each team defends (goalkeeper side), halves (the
+    side switch), possession (nearest player to the ball, with hysteresis).
+  - `formation.py`: roles per frame (Bialkowski-style), formation names.
+  - `metrics.py`: block metrics and heatmaps; `report.py` puts it together.
+  - `store.py` + `schema.sql`: the SQLite report store `data/efb.sqlite`
+    (STRICT tables; a match is replaced whole). `recordings.py` reads
+    `recordings.toml`.
+  - `match_cli.py`: `efb-match build <id>` (positions -> tracks -> report in
+    SQLite) and `efb-match render <id>` (debug video of the tracks).
+- Dashboard: Go (`cmd/efb-dash`, `internal/store`, `internal/api`) serves the
+  report API read-only and the Svelte 5 app (`web/`, embedded from
+  `web/dist`). `make dash` builds both, `make serve` runs it on
+  `127.0.0.1:8765`, `make test` runs every test. The Go tests build their
+  database from `src/efootball_tracking/schema.sql`: change the schema there and
+  bump `SCHEMA_VERSION` (Python) and `SchemaVersion` (Go) together.
 - On devbox the repo is `~/dev/pessoal/efootball-tracking`; recordings go to
-  `data/raw/<id>.mp4`, outputs to `data/positions/` and `data/debug/`.
+  `data/raw/<id>.mp4`, outputs to `data/positions/`, `data/tracks/`,
+  `data/efb.sqlite` and `data/debug/`.
+
+## Pipeline per recording
+
+```sh
+uv run efb-radar extract data/raw/<id>.mp4 -o data/positions/<id>.parquet  # ~6 min for a 16 min match, parallel
+uv run efb-match build <id>                                                # ~10 s
+make serve                                                                 # http://127.0.0.1:8765
+```
+
+## Analysis notes
+
+- Positions in the report are normalized: each team attacks toward x = 105.
+  Team "b" is drawn mirrored so the two face each other.
+- The ball marker hides the dot of the player carrying the ball; the selection
+  ring gives team "a"'s carrier, `radar._carrier` reads team "b"'s through
+  the gap in the marker. Without it possession was badly biased toward "a".
+  Dark kits look like the panel there, so their carrier is missed.
+- Checked on AVI x UDI against the game's own stats screen: possession 51% /
+  46.5% (game 53% / 51%, match / 1st half); out-of-possession formations
+  match the lineup screen for both teams. In-possession names are less
+  stable (full-backs push up).
+- Labels use at most 4 outfield lines; `formation.LINE_PENALTY` was tuned with
+  `data/explore/lines.py`.
 
 ## Radar detection notes
 

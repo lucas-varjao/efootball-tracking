@@ -26,13 +26,34 @@ Então tudo sai do vídeo da partida, gravado com o OBS e processado depois:
 - [x] Gabarito revisado à mão (`groundtruth/`, `efb-gt`) e detector que
       funciona com qualquer cor de uniforme
 - [ ] Detecção confiável em aglomerados (escanteios, bolas paradas)
-- [ ] MVP: identidade de cada jogador entre frames, recuperando os pontos
-      encobertos, para ter os 22 em todo frame
-- [ ] Posição média e formação de cada time, com e sem bola
-- [ ] Métricas de bloco: altura da linha, largura, compactação, distância entre linhas
+- [x] MVP: tracking com os 22 em todo frame (pontos encobertos interpolados)
+- [x] MVP: formação média de cada time, com e sem bola, por tempo
+- [x] MVP: métricas de bloco (altura da linha, comprimento, largura, área)
+- [x] MVP: posse de bola estimada e mapa de calor por função
+- [x] MVP: dashboard (Go + Svelte) com campinho 2D
 - [ ] Relógio e placar do HUD; descarte de replays e cortes de câmera
 - [ ] Eventos e rede de passes
-- [ ] Dashboard (Go + Svelte) com campinho 2D e comparação entre partidas
+- [ ] Comparação entre partidas
+
+## Relatório da partida
+
+```sh
+uv run efb-radar extract data/raw/<id>.mp4 -o data/positions/<id>.parquet  # ~6 min por partida
+uv run efb-match build <id>      # tracking, análise e gravação em data/efb.sqlite (~10 s)
+make serve                       # dashboard em http://127.0.0.1:8765
+```
+
+O dashboard mostra a posse por tempo, a formação média (com e sem a bola,
+por tempo), o mapa de calor de cada função, as métricas de bloco e a evolução
+delas ao longo da gravação, e a qualidade dos dados.
+
+`uv run efb-match render <id> --start 440 --duration 8 -o data/debug/x.mp4`
+desenha o tracking sobre o radar (círculo cheio: ponto visto; vazado: posição
+interpolada).
+
+Na partida Avispa x Udinese a posse estimada ficou em 51% (jogo: 53%) e
+46,5% no 1º tempo (jogo: 51%). As formações sem a bola batem com a tela de
+escalação dos dois times.
 
 ## Gravação
 

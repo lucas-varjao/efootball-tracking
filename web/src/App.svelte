@@ -1,0 +1,264 @@
+<script lang="ts">
+  import { getReport, listMatches, type Half, type MatchSummary, type Phase, type TeamKey } from './lib/api';
+  import FormationPitch from './lib/FormationPitch.svelte';
+  import HeatmapPitch from './lib/HeatmapPitch.svelte';
+  import PhaseTable from './lib/PhaseTable.svelte';
+  import PossessionBar from './lib/PossessionBar.svelte';
+  import Quality from './lib/Quality.svelte';
+  import Timeline from './lib/Timeline.svelte';
+  import { HALF_LABEL, METRIC_LABEL, PHASE_LABEL, teamColour, type MetricKey } from './lib/format';
+
+  const matches = listMatches();
+
+  let selectedId = $state(decodeURIComponent(location.hash.replace(/^#\/?/, '')));
+  let half = $state<Half>(0);
+  let phase = $state<Phase>('all');
+  let focus = $state<{ team: TeamKey; role: number | null }>({ team: 'a', role: null });
+  let metric = $state<MetricKey | 'possession'>('line_height');
+  let formTeam = $state<TeamKey | 'both'>('both');
+
+  function choose(list: MatchSummary[]): string {
+    return list.some((m) => m.id === selectedId) ? selectedId : (list[0]?.id ?? '');
+  }
+  function select(id: string) {
+    selectedId = id;
+    history.replaceState(null, '', `#/${encodeURIComponent(id)}`);
+  }
+  const title = (m: MatchSummary) => {
+    const [a, b] = ['home', 'away'].map((s) => m.teams.find((t) => t.side === s)?.code ?? '?');
+    return `${a} x ${b} · ${m.id.replace('_', ' ').replaceAll('-', (c, i) => (i > 10 ? ':' : c))}`;
+  };
+
+  const halves: Half[] = [0, 1, 2];
+  const phasesList: Phase[] = ['all', 'in', 'out'];
+  const metrics: (MetricKey | 'possession')[] = ['line_height', 'length', 'width', 'area', 'possession'];
+</script>
+
+<svelte:window onhashchange={() => (selectedId = decodeURIComponent(location.hash.replace(/^#\/?/, '')))} />
+
+<main>
+  {#await matches}
+    <p class="muted">Carregando partidas…</p>
+  {:then list}
+    {@const id = choose(list)}
+    <header>
+      <h1>Relatório tático</h1>
+      {#if list.length}
+        <label>
+          <span class="muted">Partida</span>
+          <select value={id} onchange={(e) => select(e.currentTarget.value)}>
+            {#each list as m (m.id)}
+              <option value={m.id}>{title(m)}</option>
+            {/each}
+          </select>
+        </label>
+      {/if}
+    </header>
+    {#if !list.length}
+      <p class="muted">Nenhuma partida processada. Rode <code>uv run efb-match build &lt;id&gt;</code>.</p>
+    {:else}
+      {#key id}
+        {#await getReport(id)}
+          <p class="muted">Carregando relatório…</p>
+        {:then rep}
+          {@const teamName = (k: TeamKey) => rep.teams.find((t) => t.team === k)!}
+          <section class="teams card">
+            <div class="names">
+              {#each rep.teams as t (t.team)}
+                <div>
+                  <span class="swatch" style:background={teamColour(t.team)}></span>
+                  <strong>{t.name}</strong>
+                  <span class="muted">({t.side === 'home' ? 'mandante' : 'visitante'}, {t.played_by === 'CPU' ? 'CPU' : t.played_by})</span>
+                </div>
+              {/each}
+            </div>
+            <h3 class="muted small">Posse de bola estimada pelo radar</h3>
+            <PossessionBar rows={rep.possession} teams={rep.teams} />
+          </section>
+
+          <div class="filters">
+            <div class="seg" role="group" aria-label="Tempo">
+              {#each halves as h (h)}
+                <button aria-pressed={half === h} onclick={() => (half = h)}>{HALF_LABEL[h]}</button>
+              {/each}
+            </div>
+            <div class="seg" role="group" aria-label="Fase">
+              {#each phasesList as p (p)}
+                <button aria-pressed={phase === p} onclick={() => (phase = p)}>{PHASE_LABEL[p]}</button>
+              {/each}
+            </div>
+          </div>
+
+          <div class="grid2">
+            <section class="card">
+              <h2>Formação média</h2>
+              <p class="muted small">
+                Posição média de cada função ({PHASE_LABEL[phase].toLowerCase()}, {HALF_LABEL[half].toLowerCase()}).
+                {teamName('a').code} ataca → e {teamName('b').code} ataca ←, nos dois tempos. Clique numa função
+                para ver o mapa de calor dela.
+              </p>
+              <div class="filters inner">
+                <div class="seg" role="group" aria-label="Times no campo">
+                  <button aria-pressed={formTeam === 'both'} onclick={() => (formTeam = 'both')}>Os dois</button>
+                  {#each rep.teams as t (t.team)}
+                    <button aria-pressed={formTeam === t.team} onclick={() => (formTeam = t.team)}>{t.code}</button>
+                  {/each}
+                </div>
+              </div>
+              <FormationPitch
+                roles={rep.roles.filter(
+                  (r) => r.half === half && r.phase === phase && (formTeam === 'both' || r.team === formTeam),
+                )}
+                teams={rep.teams}
+                selected={focus}
+                onselect={(team, role) => (focus = { team, role })}
+              />
+              <div class="legend">
+                {#each rep.teams as t (t.team)}
+                  {@const f = rep.phases.find((p) => p.team === t.team && p.half === half && p.phase === phase)}
+                  <span><span class="swatch" style:background={teamColour(t.team)}></span>{t.code}
+                    <strong>{f?.formation ?? '—'}</strong></span>
+                {/each}
+              </div>
+            </section>
+            <section class="card">
+              <h2>Mapa de calor</h2>
+              <div class="filters inner">
+                <div class="seg" role="group" aria-label="Time">
+                  {#each rep.teams as t (t.team)}
+                    <button aria-pressed={focus.team === t.team} onclick={() => (focus = { team: t.team, role: null })}>{t.code}</button>
+                  {/each}
+                </div>
+                <span class="muted small">
+                  {focus.role === null ? 'time inteiro (os 11)' : `função ${focus.role}${focus.role === 1 ? ' (goleiro)' : ''}`}
+                </span>
+                {#if focus.role !== null}
+                  <button class="link" onclick={() => (focus = { team: focus.team, role: null })}>ver o time inteiro</button>
+                {/if}
+              </div>
+              <HeatmapPitch id={rep.match.id} team={focus.team} role={focus.role} {half} {phase} cell={rep.match.heat_cell_m} />
+            </section>
+          </div>
+
+          <section class="card">
+            <h2>Bloco com e sem a bola</h2>
+            <p class="muted small">Médias de {HALF_LABEL[half].toLowerCase()}. Métricas dos 10 jogadores de linha, em metros.</p>
+            <PhaseTable phases={rep.phases} teams={rep.teams} {half} />
+          </section>
+
+          <section class="card">
+            <div class="row">
+              <h2>Ao longo da partida</h2>
+              <div class="seg" role="group" aria-label="Métrica">
+                {#each metrics as m (m)}
+                  <button aria-pressed={metric === m} onclick={() => (metric = m)}>
+                    {m === 'possession' ? 'Posse' : METRIC_LABEL[m]}
+                  </button>
+                {/each}
+              </div>
+            </div>
+            <p class="muted small">
+              Médias a cada 5 s do tempo da gravação; falhas na linha são replays e cortes sem radar.
+              {#if metric === 'possession'}Cada coluna divide a posse da janela entre os dois times.{/if}
+            </p>
+            <div class="legend">
+              {#each rep.teams as t (t.team)}
+                <span><span class="swatch" style:background={teamColour(t.team)}></span>{t.name}</span>
+              {/each}
+            </div>
+            <Timeline windows={rep.windows} teams={rep.teams} half2={rep.match.half2_start_s} {metric} />
+          </section>
+
+          <section class="card">
+            <h2>Qualidade dos dados</h2>
+            <Quality q={rep.quality} />
+          </section>
+        {:catch err}
+          <p class="muted">Erro ao carregar o relatório: {err.message}</p>
+        {/await}
+      {/key}
+    {/if}
+  {:catch err}
+    <p class="muted">Erro ao carregar as partidas: {err.message}</p>
+  {/await}
+</main>
+
+<style>
+  main {
+    max-width: 1280px;
+    margin: 0 auto;
+    padding: 24px;
+    display: grid;
+    gap: 16px;
+  }
+  header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  header label {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+  select {
+    background: var(--surface-1);
+    color: var(--text-primary);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 6px 10px;
+    font: inherit;
+  }
+  .teams .names {
+    display: flex;
+    gap: 32px;
+    flex-wrap: wrap;
+    font-size: 16px;
+    margin-bottom: 12px;
+  }
+  .small {
+    font-size: 12px;
+    font-weight: 400;
+    margin: 4px 0 10px;
+  }
+  .filters {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .filters.inner {
+    margin: 8px 0 12px;
+  }
+  .grid2 {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(440px, 1fr));
+    gap: 16px;
+  }
+  .legend {
+    display: flex;
+    gap: 20px;
+    margin: 8px 0;
+    flex-wrap: wrap;
+  }
+  .row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .link {
+    background: none;
+    border: 0;
+    color: var(--team-a);
+    text-decoration: underline;
+    padding: 0;
+    font-size: 12px;
+  }
+  h2 {
+    font-size: 16px;
+  }
+</style>

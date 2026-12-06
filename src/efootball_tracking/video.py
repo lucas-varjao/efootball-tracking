@@ -26,9 +26,20 @@ def probe_fps(path: str) -> float:
     return float(Fraction(json.loads(out)["streams"][0]["avg_frame_rate"]))
 
 
+def probe_frames(path: str) -> int:
+    """Number of frames, from the container duration (may be one or two over)."""
+    out = subprocess.run(
+        ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "json", path],
+        check=True, capture_output=True, text=True,
+    ).stdout
+    return int(np.ceil(float(json.loads(out)["format"]["duration"]) * probe_fps(path)))
+
+
 def read_frames(path: str, crop: Crop, start: float = 0.0,
-                duration: float | None = None, every: int = 1) -> Iterator[np.ndarray]:
-    """Yield BGR frames of the cropped region: frame 0, every, 2*every, ..."""
+                duration: float | None = None, every: int = 1,
+                count: int | None = None) -> Iterator[np.ndarray]:
+    """Yield BGR frames of the cropped region: frame 0, every, 2*every, ...
+    (at most `count` of them)."""
     cmd = ["ffmpeg", "-v", "error", "-nostdin"]
     if start:
         cmd += ["-ss", f"{start}"]
@@ -38,6 +49,8 @@ def read_frames(path: str, crop: Crop, start: float = 0.0,
     vf = f"crop={crop.w}:{crop.h}:{crop.x}:{crop.y}"
     if every > 1:
         vf += f",select=not(mod(n\\,{every}))"
+    if count is not None:
+        cmd += ["-frames:v", str(count)]
     cmd += ["-an", "-vf", vf, "-fps_mode", "passthrough",
             "-f", "rawvideo", "-pix_fmt", "bgr24", "-"]
     size = crop.w * crop.h * 3
