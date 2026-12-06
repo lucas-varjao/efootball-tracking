@@ -47,6 +47,8 @@ from pathlib import Path
 
 import numpy as np
 
+from .video import keyframe_times
+
 CACHE_DIR = "data/hud"
 WORKERS = min(6, os.cpu_count() or 1)
 MAX_GAP_S = 30.0
@@ -152,20 +154,6 @@ def parse(tokens: list[Token]) -> tuple[float | None, int | None, int | None]:
     if len(digits) != 2:
         return b.game_s, None, None
     return b.game_s, int(digits[0][1]), int(digits[1][1])
-
-
-def keyframe_times(video: str) -> list[float]:
-    """Same times as gamestats.keyframe_times, from the packet flags: it does
-    not decode anything (0.7 s instead of 16 s on a 16 min recording)."""
-    out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
-                          "packet=pts_time,flags", "-of", "csv=p=0", video],
-                         check=True, capture_output=True, text=True).stdout
-    times = []
-    for line in out.splitlines():
-        pts, _, flags = line.partition(",")
-        if "K" in flags and pts:
-            times.append(float(pts))
-    return sorted(times)
 
 
 def _stream(video: str, times: list[float]):

@@ -17,6 +17,21 @@ class Crop:
     h: int
 
 
+def keyframe_times(video: str) -> list[float]:
+    """Times of the keyframes (one per second in the OBS profile), from the
+    packet flags: nothing is decoded (under a second on a 16 min recording,
+    against ~16 s decoding the keyframes; the same times on every recording)."""
+    out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                          "packet=pts_time,flags", "-of", "csv=p=0", video],
+                         check=True, capture_output=True, text=True).stdout
+    times = []
+    for line in out.splitlines():
+        pts, _, flags = line.partition(",")
+        if "K" in flags and pts:
+            times.append(float(pts))
+    return sorted(times)
+
+
 def probe_fps(path: str) -> float:
     out = subprocess.run(
         ["ffprobe", "-v", "error", "-select_streams", "v:0",

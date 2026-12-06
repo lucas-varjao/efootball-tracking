@@ -29,6 +29,7 @@ import numpy as np
 
 from . import gamestats as gs
 from .gamestats import Box, _norm
+from .video import keyframe_times
 
 POSITIONS = {"GO", "ZC", "LE", "LD", "VOL", "MLG", "MLE", "MLD", "MAT", "PTE", "PTD", "SA", "CA"}
 PITCH = (395, 45, 1530, 945)            # lineup pitch frame, 1080p
@@ -365,7 +366,7 @@ def detect(frames: list[tuple[float, list[Box]]], kickoff: float | None = None) 
 def candidates(video: str) -> list[float]:
     """Keyframes that may show a lineup / Titulares / instructions screen."""
     w, h = SCAN
-    times = gs.keyframe_times(video)
+    times = keyframe_times(video)
     proc = subprocess.Popen(["ffmpeg", "-v", "error", "-nostdin", "-skip_frame", "nokey", "-i", video,
                              "-vf", f"scale={w}:{h}", "-fps_mode", "passthrough", "-f", "rawvideo",
                              "-pix_fmt", "bgr24", "-"], stdout=subprocess.PIPE)

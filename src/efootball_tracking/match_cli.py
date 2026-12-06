@@ -15,6 +15,7 @@ import pandas as pd
 from . import cli as radar_cli
 from . import (
     devdb,
+    events_check,
     gamestats,
     hud,
     lineup,
@@ -384,7 +385,7 @@ def main(argv: list[str] | None = None) -> None:
                     help="parallel radar processes (default: half the CPUs)")
     pr.set_defaults(func=process)
 
-    i = sub.add_parser("init", help="create the report database (empty) if missing")
+    i = sub.add_parser("init", help="create the report database, or upgrade an older one in place")
     i.add_argument("--db", default=str(store.DB))
     i.set_defaults(func=lambda a: store.connect(Path(a.db)).close())
 
@@ -395,7 +396,12 @@ def main(argv: list[str] | None = None) -> None:
     dv.set_defaults(func=lambda a: (devdb.generate(Path(a.db), a.matches, a.seed),
                                     print(f"{a.matches} partidas em {a.db}")))
 
-    lu = sub.add_parser("lineup", help="print what the lineup screens give (no report, no images)")
+    ec = sub.add_parser("events-check", help="detected passes and possession vs the game's stats screens")
+    ec.add_argument("id", help="match id in the report database")
+    ec.add_argument("--db", default=str(store.DB))
+    ec.set_defaults(func=events_check.run)
+
+    lu = sub.add_parser("lineup",help="print what the lineup screens give (no report, no images)")
     lu.add_argument("id")
     lu.add_argument("--refresh", action="store_true", help="OCR the keyframes again (else the cache)")
     lu.add_argument("--kickoff", type=float, help="seconds; default from the radar positions")

@@ -26,6 +26,8 @@ HZ = 10
 SHIFT_X, SHIFT_Y = 0.45, 0.25   # how far a formation spot follows the ball
 MAX_STEP_M = 0.85               # per frame: 8.5 m/s
 IN_POSSESSION_X = 5.0          # and how much higher the block sits with the ball
+REPLAY_S = (20.0, 35.0)         # radar and HUD off after a goal (some past clock.ts's 30 s)
+STOPPAGE_S = (60.0, 300.0)      # game seconds the clock runs past 45:00 / 90:00
 
 
 class Ev(NamedTuple):
@@ -205,7 +207,10 @@ def _story(rnd: random.Random, duration: float, half2: float, roles: dict, share
                 team, how = _other(team), "recovery"
                 start = (round(105 - seq.end[0], 1), round(68 - seq.end[1], 1))
             elif goal:
-                team, how, start, t = _other(team), "restart", CENTRE, t + rnd.uniform(10, 18)
+                # The game cuts the radar and the HUD at the goal for the replay, as on the recordings.
+                replay = rnd.uniform(*REPLAY_S)
+                gaps.append((t, min(t + replay, cap)))
+                team, how, start, t = _other(team), "restart", CENTRE, t + replay + rnd.uniform(3, 6)
             elif seq.end_how == "radar_gap":
                 gap = rnd.uniform(2, 5)
                 gaps.append((t, t + gap))
@@ -309,14 +314,20 @@ def _tactics(rnd: random.Random, own: float) -> list[tuple[int, str, str, float]
     return [(h, p, n, v) for (h, p, n), v in values.items()]
 
 
-def _clock(duration: float, half2: float, gaps: list, goals: list[tuple[float, str]]) -> list[tuple]:
-    """(t_s, game_s, home_goals, away_goals) once a second while the radar is on."""
+def _clock(duration: float, half2: float, gaps: list, goals: list[tuple[float, str]],
+           stoppage: tuple[float, float]) -> list[tuple]:
+    """(t_s, game_s, home_goals, away_goals) once a second while the radar is on. Each half
+    runs into stoppage time (past 45:00 / 90:00); half 2 restarts at 45:00. A goal shows on
+    the HUD after its replay, at the first read past the gap."""
     rows = []
     for second in range(int(duration)):
         t = float(second)
         if any(a <= t < b for a, b in gaps):
             continue
-        game = 2700 * t / half2 if t < half2 else 2700 + 2700 * (t - half2) / (duration - half2)
+        if t < half2:
+            game = (2700 + stoppage[0]) * t / half2
+        else:
+            game = 2700 + (2700 + stoppage[1]) * (t - half2) / (duration - half2)
         home = sum(1 for gt, side in goals if side == "home" and gt <= t)
         away = sum(1 for gt, side in goals if side == "away" and gt <= t)
         rows.append((t, round(game, 1), home, away))
@@ -406,7 +417,8 @@ def fill(con: sqlite3.Connection, rnd: random.Random, mid: str, duration: float,
     goal_times = [(e.t, sides[e.team]) for e in events if e.type == "goal"]
 
     con.executemany("INSERT INTO clock VALUES (?, ?, ?, ?, ?)",
-                    [(mid, *row) for row in _clock(duration, half2, gaps, goal_times)])
+                    [(mid, *row) for row in _clock(duration, half2, gaps, goal_times,
+                                                   (rnd.uniform(*STOPPAGE_S), rnd.uniform(*STOPPAGE_S)))])
     con.executemany("INSERT INTO sequences VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", [
         (mid, i, s.team, s.half, round(s.t_start, 2), round(s.t_end, 2), s.how, s.end_how, *s.start,
          *s.end, s.max_x, s.passes) for i, s in enumerate(seqs)])

@@ -23,7 +23,9 @@ See `README.md` (Portuguese) for the approach and roadmap.
   activates them. Change OBS settings here, then reinstall with `--force`
   (OBS must be closed).
 - `src/efootball_tracking/`: Python pipeline (uv project, `uv run efb-radar`).
-  - `video.py`: frames through ffmpeg, cropped at decode time.
+  - `video.py`: frames through ffmpeg, cropped at decode time;
+    `keyframe_times` reads the keyframe times from the packet flags (nothing
+    decoded), shared by `gamestats.py`, `lineup.py` and `hud.py`.
   - `radar.py`: radar geometry (1920x1080), radar-on-screen test, dot
     detection, markers (ball, selection ring), pixel-to-metre mapping.
   - `palette.py`: team colours of one recording, learned from its own radar
@@ -56,7 +58,10 @@ See `README.md` (Portuguese) for the approach and roadmap.
     `efb-match build` records `clock_share`, `hud_goals_ok_half|full` (HUD
     goals add up to the stats screen's score) and
     `passes_error_*` / `passes_ok_error_*` (detected minus game passes, % of
-    the game's, per radar team) in `quality`.
+    the game's, per radar team) in `quality`. `efb-match events-check <id>`
+    (`events_check.py`) prints, from a stored match, the detected passes,
+    completed passes and possession against the stats screens per team and
+    half (half 2 = full-time minus half-time).
   - `store.py` + `schema.sql`: the SQLite report store `data/efb.sqlite`
     (STRICT tables; a match is replaced whole). Since version 4 it also holds
     `clock`, `sequences`, `events`, `team_metrics` and `frames` (tracks at
@@ -83,7 +88,8 @@ See `README.md` (Portuguese) for the approach and roadmap.
     extracts the radar when the positions are missing or with `--refresh`,
     then builds; prints `@stage`/`@note` lines; exit 3 when the recording has
     no match), `efb-match build <id>` (positions -> tracks -> report in
-    SQLite), `efb-match init` (empty report database) and `efb-match render
+    SQLite), `efb-match init` (creates the report database, or upgrades an
+    older one in place: schema changes are additive) and `efb-match render
     <id>` (debug video of the tracks). Recordings are read from
     `$EFB_RAW_DIR` (default `data/raw`).
 - Dashboard: Go (`cmd/efb-dash`, `internal/store`, `internal/api`) serves the
@@ -93,7 +99,8 @@ See `README.md` (Portuguese) for the approach and roadmap.
   recordings, `make devdb` writes 300 made-up matches to `data/dev/efb.sqlite`
   (`devdb.py`: every table, one match in ten without a full-time score; the
   version 4 tables come from `devdb_tactics.py`, 10 Hz tracks only for the 3
-  newest matches) and
+  newest matches; the clock runs into stoppage time in both halves, and radar
+  and HUD are off for 20-35 s after each goal, as on the recordings) and
   `make serve-dev` serves them on `127.0.0.1:8766` with processing off. The Go tests build their
   database from `src/efootball_tracking/schema.sql`: change the schema there and
   bump `SCHEMA_VERSION` (Python) and `SchemaVersion` (Go) together.
@@ -135,11 +142,19 @@ See `README.md` (Portuguese) for the approach and roadmap.
     running by a stop is queued again on start. `POST
     /api/matches/{id}/process {"refresh"}` reprocesses, `GET|PUT
     /api/matches/{id}/corrections` holds the fixes passed as `--meta`.
-    `-pipeline ""` turns processing off. The dashboard creates the report
-    database (`efb-match init`) when it is missing.
+    `-pipeline ""` turns processing off. On start the dashboard runs
+    `efb-match init`, which creates the report database or brings an older
+    one up to the pipeline's schema before `store.Open` checks the version (a
+    new image on an older production database).
 - On devbox the repo is `~/dev/pessoal/efootball-tracking`; recordings go to
   `data/raw/<id>.mp4`, outputs to `data/positions/`, `data/tracks/`,
   `data/efb.sqlite` and `data/debug/`.
+- `scripts/devbox-run.sh <name> '<command>'` runs a command on devbox against
+  this checkout and the real recordings: it copies the checkout to
+  `~/scratch/efb/<name>/` with a scratch `data/` (raw and positions linked,
+  the caches copied), so a worktree can build real matches without touching
+  the dev repo's database. `--clean <name>` removes the copy. Example:
+  `scripts/devbox-run.sh w1 'uv run pytest -q'`.
 
 ## Pipeline per recording
 

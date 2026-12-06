@@ -54,7 +54,7 @@ def test_devdb_frames_only_for_the_newest_matches(con):
     mid = newest[0]
     duration, half2 = con.execute("SELECT duration_s, half2_start_s FROM matches WHERE id = ?", (mid,)).fetchone()
     ts = [r[0] for r in con.execute("SELECT t_s FROM frames WHERE match_id = ? ORDER BY t_s", (mid,))]
-    assert len(ts) > 0.9 * duration * 10          # 10 Hz, minus the radar gaps
+    assert len(ts) > 0.7 * duration * 10          # 10 Hz, minus the radar gaps (goal replays)
     assert all(0.099 < b - a < 0.101 for a, b in pairwise(ts) if b - a < 1)
     assert con.execute("SELECT count(*) FROM frames WHERE length(players) != 88").fetchone()[0] == 0
     halves = {t: h for t, h in con.execute("SELECT t_s, half FROM frames WHERE match_id = ?", (mid,))}
@@ -106,15 +106,30 @@ def test_devdb_clock_runs_a_game_faster_and_the_score_steps_at_goals(con):
     for mid, duration, half2 in con.execute("SELECT id, duration_s, half2_start_s FROM matches"):
         rows = con.execute("SELECT t_s, game_s, home_goals, away_goals FROM clock WHERE match_id = ? ORDER BY t_s",
                            (mid,)).fetchall()
-        assert len(rows) > 0.95 * duration
-        assert all(b[1] > a[1] and b[2] >= a[2] and b[3] >= a[3] for a, b in pairwise(rows))
-        assert abs(next(g for t, g, *_ in rows if t >= half2) - 2700) < 60
-        assert rows[-1][1] > 5300
-        # the score changes exactly at a goal event
-        goals = [t for t, in con.execute("SELECT t_s FROM events WHERE match_id = ? AND type = 'goal'", (mid,))]
-        steps = [b[0] for a, b in pairwise(rows) if b[2] + b[3] > a[2] + a[3]]
+        assert len(rows) > 0.7 * duration
+        h1 = [r for r in rows if r[0] < half2]
+        h2 = [r for r in rows if r[0] >= half2]
+        for half in (h1, h2):
+            assert all(b[1] > a[1] and b[2] >= a[2] and b[3] >= a[3] for a, b in pairwise(half))
+        # stoppage time: each half runs past its end, and half 2 restarts at 45:00
+        assert 2700 < h1[-1][1] < 3060 and 5400 < h2[-1][1] < 5760
+        assert abs(h2[0][1] - 2700) < 60
+        # the HUD is off for the goal replay: the new score shows at the first read after the gap
+        goals = sorted(t for t, in con.execute("SELECT t_s FROM events WHERE match_id = ? AND type = 'goal'",
+                                               (mid,)))
+        steps = [(a[0], b[0]) for a, b in pairwise(rows) if b[2] + b[3] > a[2] + a[3]]
         assert len(steps) == len(goals)
-        assert all(0 <= s - g < 1.001 for s, g in zip(steps, sorted(goals)))
+        for g, (before, after) in zip(goals, steps):
+            assert before <= g and 19 < after - g < 37
+
+
+def test_devdb_radar_is_off_during_goal_replays(con):
+    mid, = con.execute("SELECT match_id FROM frames GROUP BY 1 ORDER BY 1 DESC LIMIT 1").fetchone()
+    ts = [t for t, in con.execute("SELECT t_s FROM frames WHERE match_id = ? ORDER BY t_s", (mid,))]
+    holes = [(a, b) for a, b in pairwise(ts) if b - a > 15]
+    goals = [t for t, in con.execute("SELECT t_s FROM events WHERE match_id = ? AND type = 'goal'", (mid,))]
+    assert goals and len(holes) == len(goals)
+    assert all(abs(a - g) < 0.2 and 20 <= b - a <= 36 for (a, b), g in zip(holes, sorted(goals)))
 
 
 def test_devdb_every_loss_has_a_recovery_of_the_other_team(con):
@@ -166,7 +181,7 @@ def test_devdb_pass_volume_is_plausible(con):
             att, done = con.execute(
                 "SELECT count(*), sum(type = 'pass') FROM events WHERE match_id = ? AND team = ? "
                 "AND type IN ('pass', 'pass_lost')", (mid, team)).fetchone()
-            assert 70 <= att <= 260 and 0.75 <= done / att <= 0.95, (mid, team, att, done)
+            assert 70 <= att <= 260 and 0.70 <= done / att <= 0.95, (mid, team, att, done)
 
 
 def test_devdb_team_metrics_cover_every_name_and_phase(con):

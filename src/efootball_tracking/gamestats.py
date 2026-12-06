@@ -21,6 +21,8 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from .video import keyframe_times
+
 YELLOW_HSV = ((24, 150, 150), (36, 255, 255))
 MIN_YELLOW = 0.15           # stats screens ~0.21; gameplay < 0.05
 SCAN_SIZE = (192, 108)
@@ -130,14 +132,6 @@ def _coaches(boxes: list[Box], mid: float, last: float) -> list[str]:
         if left and right:
             return [max(left, key=lambda x: x.x1).text.strip(), min(right, key=lambda x: x.x0).text.strip()]
     return []
-
-
-def keyframe_times(video: str) -> list[float]:
-    out = subprocess.run(
-        ["ffprobe", "-v", "error", "-skip_frame", "nokey", "-select_streams", "v:0",
-         "-show_entries", "frame=pts_time", "-of", "csv=p=0", video],
-        check=True, capture_output=True, text=True).stdout
-    return [float(t) for t in out.split()]
 
 
 def candidates(video: str) -> list[float]:
