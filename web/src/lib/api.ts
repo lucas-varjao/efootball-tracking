@@ -30,6 +30,17 @@ export interface MatchSummary {
   teams: Team[];
   possession_a_s: number;
   possession_b_s: number;
+  home_goals: number | null;
+  away_goals: number | null;
+}
+
+/** One of the game's own stats screens, read by OCR. */
+export interface GameScreen {
+  moment: 'half' | 'full';
+  t_s: number;
+  home_goals: number | null;
+  away_goals: number | null;
+  stats: { stat: string; home: number; away: number }[];
 }
 
 export interface PhaseRow extends Metrics {
@@ -79,6 +90,15 @@ export interface Report {
   windows: Window[];
   possession: Possession[];
   quality: Record<string, number>;
+  game: GameScreen[];
+}
+
+/** The game's possession of radar team `t` on a screen (percent), if it was read. */
+export function gamePossession(screen: GameScreen | undefined, teams: Team[], t: TeamKey): number | null {
+  const row = screen?.stats.find((s) => s.stat.toLowerCase() === 'posse de bola');
+  const side = teams.find((x) => x.team === t)?.side;
+  if (!row || !side) return null;
+  return (side === 'home' ? row.home : row.away) / (row.home + row.away);
 }
 
 export interface Heatmap {

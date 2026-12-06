@@ -15,7 +15,7 @@ import (
 )
 
 // SchemaVersion is the PRAGMA user_version this code reads (store.SCHEMA_VERSION in Python).
-const SchemaVersion = 1
+const SchemaVersion = 2
 
 // ErrNotFound is returned for an unknown match id.
 var ErrNotFound = errors.New("match not found")
@@ -65,6 +65,23 @@ type MatchSummary struct {
 	Teams       []Team  `json:"teams"`
 	PossessionA float64 `json:"possession_a_s"`
 	PossessionB float64 `json:"possession_b_s"`
+	HomeGoals   *int    `json:"home_goals"` // from the full-time screen, when read
+	AwayGoals   *int    `json:"away_goals"`
+}
+
+// GameScreen is one of the game's own stats screens, read by OCR (gamestats.py).
+type GameScreen struct {
+	Moment    string     `json:"moment"` // "half" or "full"
+	TS        float64    `json:"t_s"`
+	HomeGoals *int       `json:"home_goals"`
+	AwayGoals *int       `json:"away_goals"`
+	Stats     []GameStat `json:"stats"`
+}
+
+type GameStat struct {
+	Stat string  `json:"stat"`
+	Home float64 `json:"home"`
+	Away float64 `json:"away"`
 }
 
 type Match struct {
@@ -127,6 +144,7 @@ type Report struct {
 	Windows    []Window           `json:"windows"`
 	Possession []Possession       `json:"possession"`
 	Quality    map[string]float64 `json:"quality"`
+	Game       []GameScreen       `json:"game"`
 }
 
 type Heatmap struct {
@@ -169,8 +187,10 @@ func (s *Store) Matches(ctx context.Context) ([]MatchSummary, error) {
 	}
 	defer tx.Rollback()
 	rows, err := tx.QueryContext(ctx, `SELECT m.id, m.duration_s, m.processed_at,
-		coalesce(p.a_s, 0), coalesce(p.b_s, 0)
-		FROM matches m LEFT JOIN possession p ON p.match_id = m.id AND p.half = 0
+		coalesce(p.a_s, 0), coalesce(p.b_s, 0), g.home_goals, g.away_goals
+		FROM matches m
+		LEFT JOIN possession p ON p.match_id = m.id AND p.half = 0
+		LEFT JOIN game_screens g ON g.match_id = m.id AND g.moment = 'full'
 		ORDER BY m.id DESC`)
 	if err != nil {
 		return nil, fmt.Errorf("query matches: %w", err)
@@ -178,7 +198,8 @@ func (s *Store) Matches(ctx context.Context) ([]MatchSummary, error) {
 	var out []MatchSummary
 	for rows.Next() {
 		var m MatchSummary
-		if err := rows.Scan(&m.ID, &m.DurationS, &m.ProcessedAt, &m.PossessionA, &m.PossessionB); err != nil {
+		if err := rows.Scan(&m.ID, &m.DurationS, &m.ProcessedAt, &m.PossessionA, &m.PossessionB,
+			&m.HomeGoals, &m.AwayGoals); err != nil {
 			rows.Close()
 			return nil, fmt.Errorf("scan match: %w", err)
 		}
@@ -268,7 +289,38 @@ func (s *Store) Report(ctx context.Context, id string) (*Report, error) {
 	if err != nil {
 		return nil, err
 	}
+	if r.Game, err = s.game(ctx, tx, id); err != nil {
+		return nil, err
+	}
 	return r, nil
+}
+
+func (s *Store) game(ctx context.Context, tx *sql.Tx, id string) ([]GameScreen, error) {
+	out := []GameScreen{}
+	err := each(ctx, tx, `SELECT moment, t_s, home_goals, away_goals FROM game_screens
+		WHERE match_id = ? ORDER BY t_s`, id, func(rows *sql.Rows) error {
+		g := GameScreen{Stats: []GameStat{}}
+		err := rows.Scan(&g.Moment, &g.TS, &g.HomeGoals, &g.AwayGoals)
+		out = append(out, g)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	for i := range out {
+		err = each(ctx, tx, `SELECT stat, home, away FROM game_stats
+			WHERE match_id = ? AND moment = ? ORDER BY position`, []any{id, out[i].Moment},
+			func(rows *sql.Rows) error {
+				var st GameStat
+				err := rows.Scan(&st.Stat, &st.Home, &st.Away)
+				out[i].Stats = append(out[i].Stats, st)
+				return err
+			})
+		if err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
 }
 
 // Heatmaps returns the per-role heatmaps of one team, half (0 = match) and phase.

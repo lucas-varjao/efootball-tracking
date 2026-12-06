@@ -11,7 +11,7 @@ import cv2
 import numpy as np
 import pandas as pd
 
-from . import radar, recordings, report, store, track
+from . import gamestats, radar, recordings, report, store, track
 from .video import probe_fps, read_frames
 
 
@@ -37,8 +37,17 @@ def build(args: argparse.Namespace) -> None:
     rep.quality["tracking_s"] = t1 - t0
     rep.quality["analysis_s"] = time.monotonic() - t1
     duration = float(positions["t"].max() - positions["t"].min()) if len(positions) else 0.0
+    screens = []
+    if not args.no_game_stats and p["video"].exists():
+        t2 = time.monotonic()
+        screens = gamestats.for_video(str(p["video"]), refresh=args.refresh_game_stats)
+        rep.quality["game_stats_s"] = time.monotonic() - t2
+        rep.quality.update(_possession_check(rec, rep, screens))
     with closing(store.connect(Path(args.db))) as con:
-        store.save(con, rec, rep, duration)
+        store.save(con, rec, rep, duration, screens)
+    for s in screens:
+        print(f"game {s.moment} screen at {s.t:.0f}s: {s.home_goals}-{s.away_goals},",
+              f"possession {s.value(gamestats.POSSESSION)}, {len(s.stats)} stats")
     print(json.dumps({k: round(v, 3) for k, v in rep.quality.items()}, indent=1))
     print("half 2 starts at", rep.half2_start_s)
     names = {k: f"{t.code} ({t.side})" for k, t in rec.teams.items()}
@@ -46,6 +55,23 @@ def build(args: argparse.Namespace) -> None:
     f = rep.phases[["team", "half", "phase", "label", "seconds", "line_height", "length", "width", "area"]]
     print(f.assign(team=f["team"].map(names)).round(1).to_string(index=False))
     print("->", args.db)
+
+
+def _possession_check(rec: recordings.Recording, rep: report.Report,
+                      screens: list[gamestats.Screen]) -> dict[str, float]:
+    """Estimated minus game possession of team "a", in points: half-time screen
+    vs half 1, full-time screen vs the whole match."""
+    out = {}
+    home_is_a = rec.teams["a"].side == "home"
+    for s in screens:
+        game = s.value(gamestats.POSSESSION)
+        half = 1 if s.moment == "half" else 0
+        row = rep.possession[rep.possession["half"] == half]
+        if game is None or row.empty or not (known := row["a_s"].iloc[0] + row["b_s"].iloc[0]):
+            continue
+        game_a = (game[0] if home_is_a else game[1]) / sum(game)
+        out[f"possession_error_{s.moment}"] = 100 * (row["a_s"].iloc[0] / known - game_a)
+    return out
 
 
 def render(args: argparse.Namespace) -> None:
@@ -93,6 +119,9 @@ def main(argv: list[str] | None = None) -> None:
     b.add_argument("id", help="recording id (recordings.toml)")
     b.add_argument("--positions", help="default data/positions/<id>.parquet")
     b.add_argument("--db", default=str(store.DB))
+    b.add_argument("--no-game-stats", action="store_true",
+                   help="skip reading the game's stats screens (OCR, ~45 s, cached)")
+    b.add_argument("--refresh-game-stats", action="store_true", help="read them again")
     b.set_defaults(func=build)
 
     r = sub.add_parser("render", help="debug video of the tracks over the radar")

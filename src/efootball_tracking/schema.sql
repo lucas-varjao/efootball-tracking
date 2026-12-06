@@ -1,5 +1,6 @@
 -- Match reports, written by store.py (Python) and read by the Go dashboard.
--- PRAGMA user_version = store.SCHEMA_VERSION.
+-- PRAGMA user_version = store.SCHEMA_VERSION. Changes are additive (CREATE ... IF NOT
+-- EXISTS), so an older file is upgraded in place; anything else needs a rebuild.
 
 CREATE TABLE IF NOT EXISTS matches (
     id            TEXT PRIMARY KEY,
@@ -83,4 +84,25 @@ CREATE TABLE IF NOT EXISTS quality (
     key      TEXT NOT NULL,
     value    REAL NOT NULL,
     PRIMARY KEY (match_id, key)
+) STRICT;
+
+-- Version 2: the game's own stats screens (gamestats.py), read by OCR.
+CREATE TABLE IF NOT EXISTS game_screens (
+    match_id   TEXT NOT NULL REFERENCES matches (id) ON DELETE CASCADE,
+    moment     TEXT NOT NULL CHECK (moment IN ('half', 'full')),
+    t_s        REAL NOT NULL,            -- where the screen is in the recording
+    home_goals INTEGER,
+    away_goals INTEGER,
+    PRIMARY KEY (match_id, moment)
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS game_stats (
+    match_id TEXT NOT NULL,
+    moment   TEXT NOT NULL,
+    position INTEGER NOT NULL,           -- row order on the screen
+    stat     TEXT NOT NULL,              -- as the game shows it ("Posse de bola")
+    home     REAL NOT NULL,
+    away     REAL NOT NULL,
+    PRIMARY KEY (match_id, moment, position),
+    FOREIGN KEY (match_id, moment) REFERENCES game_screens (match_id, moment) ON DELETE CASCADE
 ) STRICT;

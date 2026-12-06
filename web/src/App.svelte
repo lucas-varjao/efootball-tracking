@@ -1,6 +1,7 @@
 <script lang="ts">
   import { getReport, listMatches, type Half, type MatchSummary, type Phase, type TeamKey } from './lib/api';
   import FormationPitch from './lib/FormationPitch.svelte';
+  import GameStats from './lib/GameStats.svelte';
   import HeatmapPitch from './lib/HeatmapPitch.svelte';
   import PhaseTable from './lib/PhaseTable.svelte';
   import PossessionBar from './lib/PossessionBar.svelte';
@@ -26,7 +27,8 @@
   }
   const title = (m: MatchSummary) => {
     const [a, b] = ['home', 'away'].map((s) => m.teams.find((t) => t.side === s)?.code ?? '?');
-    return `${a} x ${b} · ${m.id.replace('_', ' ').replaceAll('-', (c, i) => (i > 10 ? ':' : c))}`;
+    const score = m.home_goals !== null ? ` ${m.home_goals} x ${m.away_goals} ` : ' x ';
+    return `${a}${score}${b} · ${m.id.replace('_', ' ').replaceAll('-', (c, i) => (i > 10 ? ':' : c))}`;
   };
 
   const halves: Half[] = [0, 1, 2];
@@ -72,8 +74,12 @@
                 </div>
               {/each}
             </div>
-            <h3 class="muted small">Posse de bola estimada pelo radar</h3>
-            <PossessionBar rows={rep.possession} teams={rep.teams} />
+            {#if rep.game.find((g) => g.moment === 'full')?.home_goals != null}
+              {@const full = rep.game.find((g) => g.moment === 'full')!}
+              <p class="score num">Placar final: {full.home_goals} x {full.away_goals}</p>
+            {/if}
+            <h3 class="muted small">Posse de bola</h3>
+            <PossessionBar rows={rep.possession} teams={rep.teams} game={rep.game} />
           </section>
 
           <div class="filters">
@@ -169,6 +175,14 @@
             <Timeline windows={rep.windows} teams={rep.teams} half2={rep.match.half2_start_s} {metric} />
           </section>
 
+          {#if rep.game.length}
+            <section class="card">
+              <h2>Estatísticas do jogo</h2>
+              <p class="muted small">Lidas por OCR das telas de intervalo e de fim de jogo da gravação.</p>
+              <GameStats game={rep.game} teams={rep.teams} />
+            </section>
+          {/if}
+
           <section class="card">
             <h2>Qualidade dos dados</h2>
             <Quality q={rep.quality} />
@@ -217,6 +231,11 @@
     flex-wrap: wrap;
     font-size: 16px;
     margin-bottom: 12px;
+  }
+  .score {
+    margin: 0 0 8px;
+    font-size: 16px;
+    font-weight: 600;
   }
   .small {
     font-size: 12px;

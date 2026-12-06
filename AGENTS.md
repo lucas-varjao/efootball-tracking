@@ -40,6 +40,12 @@ See `README.md` (Portuguese) for the approach and roadmap.
   - `store.py` + `schema.sql`: the SQLite report store `data/efb.sqlite`
     (STRICT tables; a match is replaced whole). `recordings.py` reads
     `recordings.toml`.
+  - `gamestats.py`: the game's own half-time / full-time stats screens, found
+    among keyframes (yellow background) and read by OCR (RapidOCR, ONNX on
+    CPU, ~45 s per match, cached in `data/stats/<id>.json`). Score and the
+    game's possession, shots, passes... `efb-match build` stores them and
+    records `possession_error_half` / `possession_error_full` (estimate minus
+    game, points) in `quality`: the automatic check of the possession estimate.
   - `match_cli.py`: `efb-match build <id>` (positions -> tracks -> report in
     SQLite) and `efb-match render <id>` (debug video of the tracks).
 - Dashboard: Go (`cmd/efb-dash`, `internal/store`, `internal/api`) serves the
@@ -72,6 +78,8 @@ make serve                                                                 # htt
   46.5% (game 53% / 51%, match / 1st half); out-of-possession formations
   match the lineup screen for both teams. In-possession names are less
   stable (full-backs push up).
+- A match played by the game's AI counts as one of Lucas's: the radar and the
+  analysis do not change with who controls the team.
 - Labels use at most 4 outfield lines; `formation.LINE_PENALTY` was tuned with
   `data/explore/lines.py`.
 
@@ -120,5 +128,8 @@ make serve                                                                 # htt
 - New labels: `efb-gt sample` (pre-labels with the detector), review each frame
   with `efb-gt render` / `efb-gt zoom` (neighbouring frames separate stacked
   dots), write corrections in the `efb-gt apply` format, then `efb-gt check`.
+  For a pile of dots, `efb-gt track <id> <frame> <x> <y>` runs the detector on
+  that region every 5 frames from -30 to +30 and draws what it finds: stacked
+  dots usually separate within a second.
   Labels pre-filled by the detector bias the position error toward it.
 - Coordinates: pixel (x, y) has its centre at integer (x, y) of the crop.

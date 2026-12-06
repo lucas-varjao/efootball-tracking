@@ -29,7 +29,7 @@ func seed(t *testing.T) string {
 	defer db.Close()
 	stmts := []string{
 		string(schema),
-		"PRAGMA user_version = 1",
+		"PRAGMA user_version = 2",
 		`INSERT INTO matches VALUES ('m1', 60, 900, 450, 5, '2026-12-05T20:00:00Z')`,
 		`INSERT INTO teams VALUES ('m1', 'a', 'home', 'AVI', 'Avispa Fukuoka', 'dark navy', 'CPU', '4-3-3', '4-2-1-3')`,
 		`INSERT INTO teams VALUES ('m1', 'b', 'away', 'UDI', 'Udinese', 'white', 'CPU', NULL, NULL)`,
@@ -39,6 +39,10 @@ func seed(t *testing.T) string {
 		`INSERT INTO windows VALUES ('m1', 'a', 5, 1, 0.75, 41, 31, 36, 810, 51)`,
 		`INSERT INTO possession VALUES ('m1', 0, 400, 200, 50)`,
 		`INSERT INTO quality VALUES ('m1', 'full_frames_share', 1.0)`,
+		`INSERT INTO game_screens VALUES ('m1', 'half', 546, 2, 0)`,
+		`INSERT INTO game_screens VALUES ('m1', 'full', 971, 4, 0)`,
+		`INSERT INTO game_stats VALUES ('m1', 'full', 0, 'Posse de bola', 53, 47)`,
+		`INSERT INTO game_stats VALUES ('m1', 'full', 1, 'Chutes', 11, 0)`,
 	}
 	for _, s := range stmts {
 		if _, err := db.Exec(s); err != nil {
@@ -87,6 +91,22 @@ func TestMatches(t *testing.T) {
 	}
 	if got[0].Teams[0].Name != "Avispa Fukuoka" || got[0].Teams[1].LineupDefence != nil {
 		t.Fatalf("teams = %+v", got[0].Teams)
+	}
+	if got[0].HomeGoals == nil || *got[0].HomeGoals != 4 || *got[0].AwayGoals != 0 {
+		t.Fatalf("score = %v-%v, want the full-time 4-0", got[0].HomeGoals, got[0].AwayGoals)
+	}
+}
+
+func TestReportGameScreens(t *testing.T) {
+	srv := server(t)
+	var got store.Report
+	get(t, srv.URL+"/api/matches/m1", 200, &got)
+	if len(got.Game) != 2 || got.Game[0].Moment != "half" || len(got.Game[0].Stats) != 0 {
+		t.Fatalf("game = %+v", got.Game)
+	}
+	full := got.Game[1]
+	if *full.HomeGoals != 4 || len(full.Stats) != 2 || full.Stats[0] != (store.GameStat{Stat: "Posse de bola", Home: 53, Away: 47}) {
+		t.Fatalf("full-time screen = %+v", full)
 	}
 }
 

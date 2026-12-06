@@ -11,7 +11,8 @@ import pandas as pd
 
 from . import groundtruth as gt
 from . import palette as pal
-from .video import probe_fps
+from . import radar
+from .video import probe_fps, read_frames
 
 
 def _segments(frames: list[int]) -> list[tuple[int, int]]:
@@ -93,6 +94,29 @@ def cmd_zoom(args) -> None:
              for o in offsets]
     out = gt.CACHE_DIR / args.stem / f"zoom_{args.frame:06d}_{args.x}_{args.y}.png"
     cv2.imwrite(str(out), gt.zoom(crops, args.x, args.y, args.r))
+    print(out)
+
+
+def cmd_track(args) -> None:
+    """Detections around (x, y) in FRAME-span .. FRAME+span: one zoomed tile per
+    step with the detector's dots drawn, plus a text table. A dot hidden under
+    another one in FRAME usually shows up separated a few frames away."""
+    data = gt.load(args.stem)
+    palette = pal.for_video(data["video"])
+    first = max(args.frame - args.span, 0)
+    count = (args.frame + args.span - first) // args.step + 1
+    frames = read_frames(data["video"], radar.RADAR_CROP, first / data["fps"],
+                         every=args.step, count=count)
+    tiles = []
+    for i, img in enumerate(frames):
+        offset = first + i * args.step - args.frame
+        dots = [d for d in radar.detect(img, palette)
+                if abs(d.x - args.x) <= args.r and abs(d.y - args.y) <= args.r]
+        print(f"{offset:+4d}: " + "  ".join(f"{d.kind}@{d.x:.1f},{d.y:.1f}" for d in dots))
+        tiles.append(gt.zoom_dots(f"{offset:+d}", img, dots, args.x, args.y, args.r))
+    out = gt.CACHE_DIR / args.stem / f"track_{args.frame:06d}_{args.x}_{args.y}.png"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    cv2.imwrite(str(out), gt.grid(tiles, columns=7))
     print(out)
 
 
@@ -215,6 +239,17 @@ def main(argv: list[str] | None = None) -> None:
     z.add_argument("--r", type=int, default=16, help="half-size of the region, px")
     z.add_argument("--offsets", default="-30,-10,0,10,30", help="frames relative to FRAME")
     z.set_defaults(func=cmd_zoom)
+
+    t = sub.add_parser("track", help="detector on one region over neighbouring frames "
+                       "(separates stacked dots)")
+    t.add_argument("stem")
+    t.add_argument("frame", type=int)
+    t.add_argument("x", type=int)
+    t.add_argument("y", type=int)
+    t.add_argument("--r", type=int, default=16, help="half-size of the region, px")
+    t.add_argument("--span", type=int, default=30, help="frames before and after FRAME")
+    t.add_argument("--step", type=int, default=5, help="frames between tiles")
+    t.set_defaults(func=cmd_track)
 
     a = sub.add_parser("apply", help="apply a review (corrections file) and mark frames reviewed")
     a.add_argument("stem")

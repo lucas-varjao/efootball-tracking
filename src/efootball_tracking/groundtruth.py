@@ -169,6 +169,39 @@ def zoom(crops: list[tuple[str, np.ndarray]], cx: int, cy: int, r: int = 16,
     return np.hstack(tiles)
 
 
+def zoom_dots(title: str, img: np.ndarray, dots, cx: int, cy: int, r: int = 16,
+              scale: int = 12) -> np.ndarray:
+    """One `zoom` tile with detector dots (radar.Dot) drawn: circle at the
+    dot's disc, cross at its centre, kind and score as text."""
+    tile = zoom([(title, img)], cx, cy, r, scale)
+    x0, y0 = max(cx - r, 0), max(cy - r, 0)
+    for d in dots:
+        # zoom pads 4 px left and 24 px top; pixel x spans [x, x + 1).
+        c = (4 + int((d.x - x0 + 0.5) * scale), 24 + int((d.y - y0 + 0.5) * scale))
+        rad = int(radar.RADII.get(d.kind, 4.5) * scale)
+        color = radar.COLORS[d.kind]
+        cv2.circle(tile, c, rad, (0, 0, 0), 3)
+        cv2.circle(tile, c, rad, color, 2)
+        cv2.drawMarker(tile, c, color, cv2.MARKER_CROSS, 10, 2)
+        label = d.kind if d.kind not in TEAMS else f"{d.kind} {d.score:.2f}"
+        cv2.putText(tile, label, (c[0] - rad, max(c[1] - rad - 4, 40)), cv2.FONT_HERSHEY_SIMPLEX,
+                    0.5, color, 1)
+    # The title last, on its own strip, so dot labels never hide it.
+    cv2.rectangle(tile, (0, 0), (tile.shape[1], 22), (0, 0, 0), -1)
+    cv2.putText(tile, title, (6, 17), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1)
+    return tile
+
+
+def grid(tiles: list[np.ndarray], columns: int) -> np.ndarray:
+    """Tiles of equal height in rows of `columns` (the last row padded)."""
+    h = max(t.shape[0] for t in tiles)
+    w = max(t.shape[1] for t in tiles)
+    pad = [cv2.copyMakeBorder(t, 0, h - t.shape[0], 0, w - t.shape[1], cv2.BORDER_CONSTANT)
+           for t in tiles]
+    pad += [np.zeros_like(pad[0])] * (-len(pad) % columns)
+    return np.vstack([np.hstack(pad[i:i + columns]) for i in range(0, len(pad), columns)])
+
+
 # --- evaluation --------------------------------------------------------------
 
 @dataclass

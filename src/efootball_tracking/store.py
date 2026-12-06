@@ -8,15 +8,17 @@ write transaction. Times are seconds of the recording; half 0 = whole match.
 import json
 import math
 import sqlite3
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 
+from .gamestats import Screen
 from .metrics import HEAT_CELL
 from .recordings import Recording
 from .report import Report
 
 DB = Path("data/efb.sqlite")
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 SCHEMA = (Path(__file__).parent / "schema.sql").read_text()
 
@@ -28,8 +30,9 @@ def connect(path: Path = DB) -> sqlite3.Connection:
     con.execute("PRAGMA foreign_keys = ON")
     con.execute("PRAGMA synchronous = NORMAL")
     version = con.execute("PRAGMA user_version").fetchone()[0]
-    if version not in (0, SCHEMA_VERSION):
-        raise RuntimeError(f"{path} has schema version {version}, expected {SCHEMA_VERSION}")
+    if version > SCHEMA_VERSION:
+        raise RuntimeError(f"{path} has schema version {version}, newer than {SCHEMA_VERSION}")
+    # Older versions only lack tables: the CREATE ... IF NOT EXISTS below adds them.
     con.executescript(SCHEMA)
     con.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
     return con
@@ -39,7 +42,8 @@ def _none(v):
     return None if v is None or math.isnan(v) else v      # NaN -> NULL
 
 
-def save(con: sqlite3.Connection, rec: Recording, rep: Report, duration_s: float) -> None:
+def save(con: sqlite3.Connection, rec: Recording, rep: Report, duration_s: float,
+         screens: Sequence[Screen] = ()) -> None:
     con.execute("BEGIN IMMEDIATE")
     try:
         con.execute("DELETE FROM matches WHERE id = ?", (rec.id,))
@@ -64,6 +68,11 @@ def save(con: sqlite3.Connection, rec: Recording, rep: Report, duration_s: float
             (rec.id, r.half, r.a_s, r.b_s, r.unknown_s) for r in rep.possession.itertuples()])
         con.executemany("INSERT INTO quality VALUES (?, ?, ?)",
                         [(rec.id, k, float(v)) for k, v in rep.quality.items()])
+        for s in screens:
+            con.execute("INSERT INTO game_screens VALUES (?, ?, ?, ?, ?)",
+                        (rec.id, s.moment, s.t, s.home_goals, s.away_goals))
+            con.executemany("INSERT INTO game_stats VALUES (?, ?, ?, ?, ?, ?)", [
+                (rec.id, s.moment, i, name, h, a) for i, (name, h, a) in enumerate(s.stats)])
         con.execute("COMMIT")
     except BaseException:
         con.execute("ROLLBACK")

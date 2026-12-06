@@ -51,6 +51,11 @@ delas ao longo da gravação, e a qualidade dos dados.
 desenha o tracking sobre o radar (círculo cheio: ponto visto; vazado: posição
 interpolada).
 
+O `build` também lê, por OCR, as telas de estatísticas do intervalo e do fim
+de jogo (placar, posse, chutes, passes...; ~45 s, guardado em
+`data/stats/`). O dashboard mostra essas estatísticas e a posse do jogo ao
+lado da estimada; o painel de qualidade traz a diferença.
+
 Na partida Avispa x Udinese a posse estimada ficou em 51% (jogo: 53%) e
 46,5% no 1º tempo (jogo: 51%). As formações sem a bola batem com a tela de
 escalação dos dois times.

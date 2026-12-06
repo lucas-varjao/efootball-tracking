@@ -12,6 +12,16 @@
     ['Posse conhecida', pct(q.possession_known_share ?? 0), 'tempo em que se sabe qual time tem a bola'],
     ['Trechos de tracking', fmt(q.segments ?? 0, 0), 'o tracking recomeça a cada replay ou corte'],
     ['Processamento', `${fmt((q.tracking_s ?? 0) + (q.analysis_s ?? 0), 1)} s`, 'tracking + análise (sem a extração do radar)'],
+    ...(['half', 'full'] as const)
+      .filter((m) => q[`possession_error_${m}`] !== undefined)
+      .map((m) => {
+        const e = q[`possession_error_${m}`];
+        return [
+          `Erro da posse (${m === 'half' ? '1º tempo' : 'jogo'})`,
+          `${e >= 0 ? '+' : '−'}${fmt(Math.abs(e), 1)} pts`,
+          'posse estimada pelo radar menos a da tela de estatísticas do jogo',
+        ];
+      }),
   ]);
 </script>
 

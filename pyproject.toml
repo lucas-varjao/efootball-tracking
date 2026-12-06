@@ -5,9 +5,11 @@ description = "Tactical tracking of eFootball matches from screen recordings"
 requires-python = ">=3.13"
 dependencies = [
     "numpy>=2.5.5",
+    "onnxruntime>=1.32.0",
     "opencv-python-headless>=5.1.0.95",
     "pandas>=3.1.2",
     "pyarrow>=26.0.1",
+    "rapidocr>=3.10.0",
     "scipy>=1.18.1",
 ]
 
