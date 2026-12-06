@@ -152,6 +152,7 @@ class Tracks:
     players: pd.DataFrame   # frame, t, segment, team, slot, x, y, observed
     ball: pd.DataFrame      # frame, t, segment, x, y, observed (NaN when unknown)
     quality: dict[str, float]
+    ring: pd.DataFrame | None = None   # frame, x, y of the selection ring (team "a")
 
 
 def _per_frame(df: pd.DataFrame, frames: np.ndarray) -> list[np.ndarray]:
@@ -221,4 +222,6 @@ def track(positions: pd.DataFrame, fps: float) -> Tracks:
         "takeovers": float(stats["takeovers"]),
         "ball_share": float(ball["x"].notna().mean()) if len(ball) else 0.0,
     }
-    return Tracks(pl, ball, quality)
+    ring = (positions[positions["kind"] == "selected"].drop_duplicates("frame")
+            [["frame", "x_m", "y_m"]].rename(columns={"x_m": "x", "y_m": "y"}))
+    return Tracks(pl, ball, quality, ring.reset_index(drop=True))

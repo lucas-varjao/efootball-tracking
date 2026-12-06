@@ -70,7 +70,8 @@
                 <div>
                   <span class="swatch" style:background={teamColour(t.team)}></span>
                   <strong>{t.name}</strong>
-                  <span class="muted">({t.side === 'home' ? 'mandante' : 'visitante'}, {t.played_by === 'CPU' ? 'CPU' : t.played_by})</span>
+                  <!-- The name already carries the side when both teams are the same club. -->
+                  <span class="muted">({t.name.endsWith(')') ? '' : `${t.side === 'home' ? 'mandante' : 'visitante'}, `}{t.played_by})</span>
                 </div>
               {/each}
             </div>

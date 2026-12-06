@@ -73,11 +73,17 @@ make serve                                                                 # htt
 - The ball marker hides the dot of the player carrying the ball; the selection
   ring gives team "a"'s carrier, `radar._carrier` reads team "b"'s through
   the gap in the marker. Without it possession was badly biased toward "a".
-  Dark kits look like the panel there, so their carrier is missed.
-- Checked on AVI x UDI against the game's own stats screen: possession 51% /
-  46.5% (game 53% / 51%, match / 1st half); out-of-possession formations
-  match the lineup screen for both teams. In-possession names are less
-  stable (full-backs push up).
+  Dark kits look like the panel there, so their carrier is missed. A dot 3-4 px
+  off the ball puts its light rim across the gap, which reads as a white kit:
+  the carrier is only read with no dot within 6 px and one colour all round.
+- Possession: the ball within 1.5 m of the selection ring is team "a"'s (the
+  game moves the ring to the carrier); otherwise the nearest player within
+  2 m. Error against the game's stats screens (estimate minus game, points,
+  1st half / match): AVI x UDI +1.4 / +3.0, BAR x BAR (online) -4.3 / -5.0.
+  `data/explore/possvariants.py` compares rule variants on both.
+- Out-of-possession formations match the lineup screen (AVI x UDI, both
+  teams; BAR x BAR shows Lucas's 4-2-1-3 as 4-1-2-3). In-possession names are
+  less stable: full-backs push up and the back line reads as three.
 - A match played by the game's AI counts as one of Lucas's: the radar and the
   analysis do not change with who controls the team.
 - Labels use at most 4 outfield lines; `formation.LINE_PENALTY` was tuned with

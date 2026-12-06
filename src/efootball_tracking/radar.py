@@ -385,18 +385,22 @@ def detect(crop_bgr: np.ndarray, palette) -> list[Dot]:
 
 CARRIER_PANEL_DIST = 40.0   # Lab: the colour in the marker's gap must be this far from the panel
 CARRIER_ALL_ROUND = 0.9     # share of the gap samples that must show it
+CARRIER_AGREE = 0.75        # share of the gap samples whose nearest colour is that team's
+CARRIER_CLEAR_R = 6.0       # px: no carrier when a dot or the ring is this close to the ball
 CARRIER_SCORE = 0.5
 
 
 def _carrier(crop_bgr, ball: Dot, palette, markers_px, dots: list[Dot], count) -> str | None:
     """Team of the player under the ball marker, whose dot the marker hides.
 
-    Only when no dot (or the selection ring) is already at the ball, and the
-    colour in the gap differs from the panel: then it is the nearest team
-    colour, if closer than the panel. Dark kits look like the panel, so their
-    carrier is missed (tracking keeps him where he was last seen).
+    Only when no dot (or the selection ring) is near the ball: a dot 3-4 px
+    off the ball puts its light rim across the gap, which reads as a white
+    kit. Then the gap must show one colour all round (a dot centred under
+    the ball), away from the panel, and that colour must be a team's. Dark
+    kits look like the panel, so their carrier is missed (tracking keeps him
+    where he was last seen).
     """
-    if any(_near(d, ball.x, ball.y, BALL_EXCLUDE) for d in dots):
+    if any(_near(d, ball.x, ball.y, CARRIER_CLEAR_R) for d in dots):
         return None
     samples = carrier_fill(crop_bgr, ball, markers_px)
     if samples is None:
@@ -411,6 +415,11 @@ def _carrier(crop_bgr, ball: Dot, palette, markers_px, dots: list[Dot], count) -
     dist = {t: float(np.linalg.norm(fill - np.asarray(c))) for t, c in palette.centres.items()}
     team = min(dist, key=dist.get)
     if dist[team] >= d_panel or count[team] >= PLAYERS_PER_TEAM:
+        return None
+    # Each sample's nearest colour (teams or panel): a rim or a second dot in the gap disagrees.
+    refs = np.array([*palette.centres.values(), panel])
+    nearest = np.argmin(np.linalg.norm(samples[:, None] - refs[None], axis=2), axis=1)
+    if (nearest == list(palette.centres).index(team)).mean() < CARRIER_AGREE:
         return None
     return team
 

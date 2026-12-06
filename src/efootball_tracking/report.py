@@ -48,7 +48,7 @@ def _subsets(half: np.ndarray, phase: np.ndarray):
 
 def build(tr: track.Tracks, fps: float) -> Report:
     hv = phases.halves(phases.side_scores(tr.players))
-    poss = phases.possession(tr.players, tr.ball, fps).set_index("frame")
+    poss = phases.possession(tr.players, tr.ball, fps, tr.ring).set_index("frame")
 
     # Sampled frames in which both teams have all 11 slots.
     step = max(1, round(fps / SAMPLE_HZ))

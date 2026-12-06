@@ -12,6 +12,7 @@ import pandas as pd
 from .radar import PITCH_M, TEAMS
 
 CONTROL_R = 2.0     # m, a player this close to the ball may have it
+RING_CONTROL_R = 1.5  # m, the ball this close to the selection ring belongs to team "a"
 HOLD_S = 0.25       # s, possession changes after the other team controlled it this long
 
 
@@ -59,13 +60,19 @@ def halves(scores: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
-def possession(players: pd.DataFrame, ball: pd.DataFrame, fps: float) -> pd.DataFrame:
+def possession(players: pd.DataFrame, ball: pd.DataFrame, fps: float,
+               ring: pd.DataFrame | None = None) -> pd.DataFrame:
     """Team in possession per frame ("a", "b" or "" when unknown).
 
-    Raw control: the team of the player nearest the ball, if within
-    CONTROL_R. Possession keeps the last team in control and only changes
-    when the other team controlled the ball for HOLD_S; it restarts unknown
-    at each segment.
+    Raw control: team "a" when the ball is within RING_CONTROL_R of the
+    selection ring (the game moves the ring to whoever carries the ball for
+    the ring's team); otherwise the team of the player nearest the ball, if
+    within CONTROL_R. Possession keeps the last team in control and only
+    changes when the other team controlled the ball for HOLD_S; it restarts
+    unknown at each segment.
+
+    Checked against the game's own stats screens (see data/explore/possvariants.py):
+    within ~5 points on the two full matches recorded so far.
     """
     p = players.merge(ball[["frame", "x", "y"]].rename(columns={"x": "bx", "y": "by"}), on="frame")
     p["d"] = np.hypot(p["x"] - p["bx"], p["y"] - p["by"])
@@ -74,6 +81,11 @@ def possession(players: pd.DataFrame, ball: pd.DataFrame, fps: float) -> pd.Data
     da, db = (near[t].to_numpy() for t in TEAMS)
     raw = np.where((da <= CONTROL_R) & ~(db < da), 0, np.where(db <= CONTROL_R, 1, -1))
     raw[np.isnan(da) & np.isnan(db)] = -1
+    if ring is not None and len(ring):
+        r = ring.set_index("frame")[["x", "y"]].reindex(ball["frame"].to_numpy())
+        on_ring = np.hypot(ball["x"].to_numpy() - r["x"].to_numpy(),
+                           ball["y"].to_numpy() - r["y"].to_numpy()) < RING_CONTROL_R
+        raw[on_ring] = 0
     hold = max(1, round(HOLD_S * fps))
     seg = ball["segment"].to_numpy()
     state = np.full(len(raw), -1)

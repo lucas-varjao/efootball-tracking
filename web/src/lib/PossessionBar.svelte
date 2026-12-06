@@ -44,9 +44,11 @@
   }
   .row {
     display: grid;
-    grid-template-columns: 90px 70px 1fr 70px 110px;
+    /* Each row is its own grid: fixed columns keep the bars aligned. */
+    grid-template-columns: 90px 100px 1fr 100px 110px;
     align-items: center;
     gap: 10px;
+    white-space: nowrap;
   }
   .head {
     font-size: 12px;
