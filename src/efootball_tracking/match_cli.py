@@ -19,7 +19,9 @@ from .video import probe_fps, read_frames
 
 
 def _paths(rec_id: str) -> dict[str, Path]:
-    return {"video": Path(f"data/raw/{rec_id}.mp4"),
+    # The recordings can live on another disk than data/ (EFB_RAW_DIR, set by the dashboard's queue).
+    raw = Path(os.environ.get("EFB_RAW_DIR", "data/raw"))
+    return {"video": raw / f"{rec_id}.mp4",
             "positions": Path(f"data/positions/{rec_id}.parquet"),
             "tracks": Path(f"data/tracks/{rec_id}.parquet"),
             "ball": Path(f"data/tracks/{rec_id}.ball.parquet")}
@@ -289,6 +291,10 @@ def main(argv: list[str] | None = None) -> None:
     pr.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) // 2),
                     help="parallel radar processes (default: half the CPUs)")
     pr.set_defaults(func=process)
+
+    i = sub.add_parser("init", help="create the report database (empty) if missing")
+    i.add_argument("--db", default=str(store.DB))
+    i.set_defaults(func=lambda a: store.connect(Path(a.db)).close())
 
     lu = sub.add_parser("lineup", help="print what the lineup screens give (no report, no images)")
     lu.add_argument("id")

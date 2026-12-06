@@ -148,6 +148,47 @@ async function get<T>(path: string): Promise<T> {
   return res.json() as Promise<T>;
 }
 
+/** A request with an optional JSON body; the error carries the server's message. */
+export async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const res = await fetch(path, {
+    method,
+    headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error((await res.text()).trim() || `${res.status}`);
+  return (res.status === 204 ? undefined : await res.json()) as T;
+}
+
+export type JobState = 'queued' | 'running' | 'done' | 'failed' | 'no_match';
+
+/** The processing of one recording (internal/app/jobs.go). Times are ISO UTC, '' when not reached. */
+export interface Job {
+  match_id: string;
+  source: string;
+  state: JobState;
+  stage: string;
+  refresh: boolean;
+  notes: string[];
+  log: string;
+  queued_at: string;
+  started_at: string;
+  finished_at: string;
+}
+
+/** Corrections of what the pipeline read about a match; '' keeps what was read. */
+export interface Corrections {
+  own_side: '' | 'home' | 'away';
+  home: { code: string; name: string };
+  away: { code: string; name: string };
+  opponent: string;
+}
+
+const matchPath = (id: string, sub: string) => `/api/matches/${encodeURIComponent(id)}/${sub}`;
+export const listJobs = () => call<Job[]>('GET', '/api/jobs');
+export const reprocess = (id: string, refresh: boolean) => call<Job>('POST', matchPath(id, 'process'), { refresh });
+export const getCorrections = (id: string) => call<Corrections>('GET', matchPath(id, 'corrections'));
+export const putCorrections = (id: string, c: Corrections) => call<Corrections>('PUT', matchPath(id, 'corrections'), c);
+
 export const listMatches = () => get<MatchSummary[]>('/api/matches');
 export const getReport = (id: string) => get<Report>(`/api/matches/${encodeURIComponent(id)}`);
 export const getHeatmaps = (id: string, team: TeamKey, half: Half, phase: Phase) =>

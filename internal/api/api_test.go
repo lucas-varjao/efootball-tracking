@@ -71,7 +71,7 @@ func server(t *testing.T, extra ...string) *httptest.Server {
 		"assets/index-ab1.js": {Data: []byte("app()")},
 	}
 	media := fstest.MapFS{"m1/card-a-01.png": {Data: []byte("png")}}
-	srv := httptest.NewServer(api.New(st, ap, web, media).Handler())
+	srv := httptest.NewServer(api.New(st, ap, web, media, recordings{ap}).Handler())
 	t.Cleanup(srv.Close)
 	return srv
 }
