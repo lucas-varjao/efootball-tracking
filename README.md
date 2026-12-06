@@ -39,8 +39,16 @@ Então tudo sai do vídeo da partida, gravado com o OBS e processado depois:
 - [ ] Estilos de jogo dos jogadores lidos da tela de detalhes da carta
 - [ ] Ficha por tempo (mudanças no intervalo) e substituições
 - [ ] Análise por instrução (ex.: mapa de calor de quem recebeu "Defensivo")
-- [ ] Relógio e placar do HUD; descarte de replays e cortes de câmera
-- [ ] Eventos e rede de passes
+- [x] Relógio e placar do HUD (minuto de cada lance e dos gols)
+- [x] Bola parada fora de todas as médias; transições (logo após ganhar ou
+      perder a bola)
+- [x] Eventos (passes, perdas, recuperações, entradas no último terço e na
+      área), sequências de posse e rede de passes
+- [x] Métricas táticas: espaço entre linhas, pressão na bola, jogadores atrás
+      da bola, altura do bloco, controle de espaço, corredores
+- [x] Tracks a 10 Hz guardados e replay 2D de cada lance no dashboard
+- [ ] Substituições (HUD) e números por jogador
+- [ ] Escala do radar calibrada e métricas físicas (distância, velocidade)
 - [x] Processamento automático: pasta de entrada, fila e correções no app;
       deploy no cluster (ef.lvarjao.dev)
 - [ ] Comparação entre partidas
@@ -67,6 +75,21 @@ uv run efb-match build <id>      # refaz o relatório a partir do radar já extr
 O dashboard mostra a posse por tempo, a formação média (com e sem a bola,
 por tempo), o mapa de calor de cada função, as métricas de bloco e a evolução
 delas ao longo da gravação, e a qualidade dos dados.
+
+Também mostra a análise tática e os eventos:
+- **Métricas:** espaço entre linhas, pressão na bola, altura do bloco,
+  controle de espaço e corredores.
+- **Mapas:** rede de passes por função e mapa de recuperações e perdas.
+- **Lances:** linha do tempo com o minuto do jogo, lido do relógio do HUD.
+  Clicar num lance abre o replay 2D dos 22 jogadores, a partir dos tracks a
+  10 Hz guardados.
+
+Todas as médias são só de bola rolando: o tempo de bola parada, da
+interrupção até a cobrança, fica de fora.
+
+O painel de qualidade compara os passes detectados com os da tela de
+estatísticas do jogo. Também confere se os gols lidos no HUD batem com o
+placar.
 
 `uv run efb-match render <id> --start 440 --duration 8 -o data/debug/x.mp4`
 desenha o tracking sobre o radar (círculo cheio: ponto visto; vazado: posição
