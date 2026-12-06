@@ -347,3 +347,17 @@ def test_reads_the_clock_and_score_of_the_full_match(tmp_path, monkeypatch):
     out = hud.clean(hud.read(str(VIDEO)))
     assert [(g.home, g.away) for g in hud.goals(out)] == [(1, 0), (2, 0), (3, 0), (4, 0)]
     assert len(out) > 600
+
+
+def test_a_goal_on_the_last_score_read_is_kept():
+    # 1-0 shows on one keyframe only, then the board stays folded to the end.
+    reads = [Read(float(t), 9.0 * t, 0, 0) for t in range(20)]
+    reads += [Read(20.0, 180.0, 1, 0)] + [Read(float(t), 9.0 * t, None, None) for t in range(21, 30)]
+    clean = hud.clean(reads)
+    assert [(g.t, g.side, g.home, g.away) for g in hud.goals(clean)] == [(20.0, "home", 1, 0)]
+    assert (clean[-1].home, clean[-1].away) == (1, 0)
+
+
+def test_a_misread_last_score_two_goals_up_is_dropped():
+    reads = [Read(float(t), 9.0 * t, 0, 0) for t in range(20)] + [Read(20.0, 180.0, 2, 0)]
+    assert hud.goals(hud.clean(reads)) == []

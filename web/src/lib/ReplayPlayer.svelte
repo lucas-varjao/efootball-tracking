@@ -26,7 +26,11 @@
 
   let shown = $derived(shownAt(frames, pos));
   // First frame at or after the event: where the scrub bar marks it.
-  let eventAt = $derived(Math.max(0, frames.findIndex((f) => f.t_s >= event.t_s)));
+  // An event at a radar cut (a goal) comes after every loaded frame: its tick goes at the end.
+  let eventAt = $derived.by(() => {
+    const i = frames.findIndex((f) => f.t_s >= event.t_s);
+    return i < 0 ? frames.length - 1 : i;
+  });
   let minute = $derived(gameMinute(clock, shown.t_s, shown.half));
 
   function seek(p: number) {

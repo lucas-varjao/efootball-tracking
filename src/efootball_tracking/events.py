@@ -189,6 +189,8 @@ def _is_shot(m: _Match, team: str, r: int, b: int) -> bool:
         return False
     k = 1 - TEAMS.index(team)
     xs, _ = m.norm(team, b, m.gx[b, 11 * k:11 * k + 11], m.gy[b, 11 * k:11 * k + 11])
+    if not np.isfinite(xs).any():
+        return False
     return m.owner[b] == 11 * k + int(np.nanargmax(xs))
 
 

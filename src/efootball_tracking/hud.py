@@ -175,15 +175,21 @@ def _stream(video: str, times: list[float]):
                              "-vf", f"crop={w}:{h}:{x}:{y}", "-fps_mode", "passthrough", "-f", "rawvideo",
                              "-pix_fmt", "bgr24", "-"], stdout=subprocess.PIPE)
     assert proc.stdout is not None
+    n = 0
     try:
         for t in times:
             buf = proc.stdout.read(w * h * 3)
             if len(buf) < w * h * 3:
                 break
+            n += 1
             yield t, np.frombuffer(buf, np.uint8).reshape(h, w, 3)
     finally:
         proc.stdout.close()
         proc.wait()
+    # A decode that died midway must not be cached as the whole recording.
+    if n < len(times) and proc.returncode != 0:
+        raise RuntimeError(f"ffmpeg stopped after {n} of {len(times)} keyframes of {video} "
+                           f"(exit {proc.returncode})")
 
 
 class Ocr:
@@ -377,11 +383,16 @@ def _score_chain(reads: list[Read]) -> list[Read]:
 
 def _stable_scores(reads: list[Read]) -> list[Read]:
     """Reads of the scoreboard with a score seen on two consecutive score reads at
-    least: a single read that differs from both neighbours is a misread."""
+    least: a single read that differs from both neighbours is a misread. The
+    last read has no next one to confirm it, so it stays when it is exactly one
+    goal more than the read before (a goal just before the recording ends)."""
     out = []
     for k, r in enumerate(reads):
         same = (k > 0 and (reads[k - 1].home, reads[k - 1].away) == (r.home, r.away)) or \
                (k + 1 < len(reads) and (reads[k + 1].home, reads[k + 1].away) == (r.home, r.away))
+        if not same and k == len(reads) - 1 and k > 0:
+            p = reads[k - 1]
+            same = (r.home - p.home, r.away - p.away) in ((1, 0), (0, 1))
         if same:
             out.append(r)
     return out or reads
