@@ -11,8 +11,10 @@ See `README.md` (Portuguese) for the approach and roadmap.
 - Recordings and derived data (`*.mp4`, `data/`) are never committed.
 - Capture happens on `cachyos` (where the game runs, monitor DP-1, 1920x1080).
   Processing, builds and tests run on `devbox`.
-- Every recording is listed in `recordings.toml` (teams, radar colours, who
-  played, what it contains). Add an entry when a new recording comes in.
+- New recordings need no entry anywhere: `efb-match process` reads the teams,
+  codes, sides and radar colours from the recording itself (`meta.py`), and
+  the dashboard corrects them. `recordings.toml` keeps the hand-written entries
+  of the first recordings; a listed recording uses its entry.
 
 ## Layout
 
@@ -52,8 +54,18 @@ See `README.md` (Portuguese) for the approach and roadmap.
     `data/lineups/<id>.json`; card and coach crops written to
     `data/media/<id>/`. `efb-match build` stores them (`--no-lineups`,
     `--refresh-lineups`).
-  - `match_cli.py`: `efb-match build <id>` (positions -> tracks -> report in
-    SQLite) and `efb-match render <id>` (debug video of the tracks).
+  - `meta.py`: metadata of a recording not in `recordings.toml`: team names
+    beside the score of the stats screen (home left), codes from the HUD
+    scoreboard, Lucas's side from the coaches, radar colours from the palette.
+    What it had to assume goes out as `@note` lines. `apply` merges the
+    dashboard's corrections (`--meta file.json`).
+  - `match_cli.py`: `efb-match process <id>` (a new recording end to end:
+    extracts the radar when the positions are missing or with `--refresh`,
+    then builds; prints `@stage`/`@note` lines; exit 3 when the recording has
+    no match), `efb-match build <id>` (positions -> tracks -> report in
+    SQLite), `efb-match init` (empty report database) and `efb-match render
+    <id>` (debug video of the tracks). Recordings are read from
+    `$EFB_RAW_DIR` (default `data/raw`).
 - Dashboard: Go (`cmd/efb-dash`, `internal/store`, `internal/api`) serves the
   report API read-only and the Svelte 5 app (`web/`, embedded from
   `web/dist`). `make dash` builds both, `make serve` runs it on
@@ -86,18 +98,47 @@ See `README.md` (Portuguese) for the approach and roadmap.
   - `GET /api/matches/{id}/sheet` returns the saved sheet, or one suggested
     from the detected lineups (`saved: false`) until it is saved.
   - Web routes: `#/<id>` (analysis), `#/<id>/ficha` (match sheet),
-    `#/catalogo`.
+    `#/catalogo`, `#/fila` (processing).
+  - `internal/worker` + the `jobs` and `corrections` tables (`app`): the
+    processing queue. It watches `-inbox`, takes a file once its size and
+    time held still for 30 s, moves it to `-raw/<id>.mp4` (id from the OBS
+    name, else the file time) and runs `-pipeline process <id>` on one job at
+    a time. Jobs: queued -> running -> done | failed | no_match; a job left
+    running by a stop is queued again on start. `POST
+    /api/matches/{id}/process {"refresh"}` reprocesses, `GET|PUT
+    /api/matches/{id}/corrections` holds the fixes passed as `--meta`.
+    `-pipeline ""` turns processing off. The dashboard creates the report
+    database (`efb-match init`) when it is missing.
 - On devbox the repo is `~/dev/pessoal/efootball-tracking`; recordings go to
   `data/raw/<id>.mp4`, outputs to `data/positions/`, `data/tracks/`,
   `data/efb.sqlite` and `data/debug/`.
 
 ## Pipeline per recording
 
+Normal path: copy the recording into the inbox; the dashboard queues and
+processes it (~8 min for a 16 min match). By hand:
+
 ```sh
-uv run efb-radar extract data/raw/<id>.mp4 -o data/positions/<id>.parquet  # ~6 min for a 16 min match, parallel
-uv run efb-match build <id>                                                # ~10 s
-make serve                                                                 # http://127.0.0.1:8765
+make serve                          # dashboard + queue, inbox data/inbox, http://127.0.0.1:8765
+uv run efb-match process <id>       # what the queue runs: radar (~6 min, parallel) + build
+uv run efb-match build <id>         # report again from the extracted positions (~1 min)
 ```
+
+## Deploy
+
+- Image `docker.io/lucasvarjao/efootball-tracking` (`Dockerfile`: dashboard
+  and pipeline in one image, ffmpeg with dav1d, OCR models baked in, uid
+  1000). `.github/workflows/publish-images.yml` runs `make check` and
+  publishes `VERSION` and `latest` on every relevant push to `main` (secrets
+  `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN`). Bump `VERSION` to release; `make
+  deploy` rolls it out at once (else the Image Updater does it within 1 h).
+- Cluster: `~/homelab-gitops/gitops/apps/efootball-tracking`, at
+  `https://ef.lvarjao.dev` (LAN only). Volumes: `/srv/homelab/pv/efootball-tracking`
+  -> `/srv/efb/data` (databases, media, caches) and `/mnt/hdd/efootball` ->
+  `/recordings` (`raw/`, and the inbox `entrada/`, which cachyos reaches at
+  the same path over NFS). Both host directories must exist, owned by uid 1000.
+- The pod is the only writer of its data: never run the pipeline by hand
+  against `/srv/homelab/pv/efootball-tracking` while it runs.
 
 ## Analysis notes
 
