@@ -32,7 +32,11 @@ export interface MatchSummary {
   possession_b_s: number;
   home_goals: number | null;
   away_goals: number | null;
+  /** For team "a" (Lucas's); null without the full-time screen. */
+  result: Result | null;
 }
+
+export type Result = 'win' | 'draw' | 'loss';
 
 /** One of the game's own stats screens, read by OCR. */
 export interface GameScreen {

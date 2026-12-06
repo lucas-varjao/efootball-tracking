@@ -1,0 +1,225 @@
+<script lang="ts">
+  // Every processed match, newest first and grouped by month, with a search and filters.
+  import type { MatchSummary } from './api';
+  import { pct } from './format';
+  import {
+    byMonth,
+    emptyFilters,
+    filters,
+    monthKey,
+    monthLabel,
+    own,
+    ownPossession,
+    passes,
+    rival,
+    RESULT_LABEL,
+    RESULT_SHORT,
+    side,
+    when,
+  } from './matches.svelte';
+
+  let { matches }: { matches: MatchSummary[] } = $props();
+
+  const shown = $derived(matches.filter((m) => passes(m, filters)));
+  const groups = $derived(byMonth(shown));
+  const months = $derived([...new Set(matches.map((m) => monthKey(m.id)))]);
+  const filtering = $derived(Object.entries(emptyFilters()).some(([k, v]) => filters[k as keyof typeof filters] !== v));
+
+  let search = $state<HTMLInputElement>();
+  function onkeydown(e: KeyboardEvent) {
+    const typing = e.target instanceof HTMLElement && e.target.closest('input, select, textarea');
+    if (e.key === '/' && !typing) {
+      e.preventDefault();
+      search?.focus();
+    }
+  }
+</script>
+
+<svelte:window {onkeydown} />
+
+<section class="card">
+  <h2>Partidas</h2>
+  <div class="filters">
+    <input
+      bind:this={search}
+      bind:value={filters.q}
+      type="search"
+      placeholder="Buscar time, adversário ou data  ( / )"
+      aria-label="Buscar partidas"
+    />
+    <div class="seg" role="group" aria-label="Resultado">
+      <button aria-pressed={filters.result === ''} onclick={() => (filters.result = '')}>Todos</button>
+      {#each ['win', 'draw', 'loss'] as const as r (r)}
+        <button aria-pressed={filters.result === r} onclick={() => (filters.result = r)}>{RESULT_LABEL[r]}</button>
+      {/each}
+      <button aria-pressed={filters.result === 'none'} onclick={() => (filters.result = 'none')}>Sem placar</button>
+    </div>
+    <div class="seg" role="group" aria-label="Adversário">
+      <button aria-pressed={filters.opponent === ''} onclick={() => (filters.opponent = '')}>Todos</button>
+      <button aria-pressed={filters.opponent === 'cpu'} onclick={() => (filters.opponent = 'cpu')}>CPU</button>
+      <button aria-pressed={filters.opponent === 'people'} onclick={() => (filters.opponent = 'people')}>Pessoas</button>
+    </div>
+    <select bind:value={filters.month} aria-label="Mês">
+      <option value="">Todos os meses</option>
+      {#each months as k (k)}<option value={k}>{monthLabel(k)}</option>{/each}
+    </select>
+  </div>
+  <p class="muted small">
+    {shown.length === matches.length ? `${matches.length} partidas` : `${shown.length} de ${matches.length} partidas`}
+    {#if filtering}· <button class="link" onclick={() => Object.assign(filters, emptyFilters())}>limpar filtros</button>{/if}
+  </p>
+
+  {#if !shown.length}
+    <p class="muted">Nenhuma partida com esses filtros.</p>
+  {/if}
+  {#each groups as g (g.key)}
+    <h3 class="month">
+      <span>{monthLabel(g.key)}</span>
+      <span class="muted small num">
+        {g.matches.length} {g.matches.length === 1 ? 'partida' : 'partidas'} ·
+        {g.tally.win}V {g.tally.draw}E {g.tally.loss}D
+      </span>
+    </h3>
+    <ul>
+      {#each g.matches as m (m.id)}
+        {@const poss = ownPossession(m)}
+        <li>
+          <a class="row" href="#/{encodeURIComponent(m.id)}">
+            <span class="muted num">{when(m.id)}</span>
+            <span class="num score" title="{side(m, 'home')?.name} x {side(m, 'away')?.name}">
+              {#each ['home', 'away'] as const as s, k (s)}
+                {@const t = side(m, s)}
+                {#if k}{m.home_goals !== null ? ` ${m.home_goals} x ${m.away_goals} ` : ' x '}{/if}
+                <span class:own={t?.team === 'a'}>{t?.code ?? '?'}</span>
+              {/each}
+            </span>
+            {#if m.result}
+              <span class="res {m.result}" title={RESULT_LABEL[m.result]}>{RESULT_SHORT[m.result]}</span>
+            {:else}
+              <span class="res none" title="Placar não lido">–</span>
+            {/if}
+            <span class="muted ellipsis" title="{own(m)?.name} contra {rival(m)?.played_by}">contra {rival(m)?.played_by || '?'}</span>
+            <span class="num muted right">{poss === null ? '' : `posse ${pct(poss)}`}</span>
+          </a>
+        </li>
+      {/each}
+    </ul>
+  {/each}
+</section>
+
+<style>
+  h2 {
+    font-size: 16px;
+    margin-bottom: 12px;
+  }
+  .filters {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  input,
+  select {
+    background: var(--surface-0);
+    color: var(--text-primary);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 6px 10px;
+    font: inherit;
+  }
+  input {
+    flex: 1 1 260px;
+  }
+  .small {
+    font-size: 12px;
+  }
+  p.small {
+    margin: 10px 0;
+  }
+  .month {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+    font-size: 14px;
+    margin: 18px 0 6px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--border);
+  }
+  .month > span:first-child::first-letter {
+    text-transform: uppercase;
+  }
+  ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .row {
+    display: grid;
+    grid-template-columns: 150px minmax(120px, 170px) 28px minmax(0, 1fr) 90px;
+    gap: 12px;
+    align-items: center;
+    padding: 7px 8px;
+    border-radius: 6px;
+    color: inherit;
+    text-decoration: none;
+  }
+  .row:hover,
+  .row:focus-visible {
+    background: var(--surface-2);
+  }
+  .score {
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .own {
+    color: var(--team-a);
+  }
+  .res {
+    display: inline-grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 700;
+    color: #111;
+  }
+  .res.win {
+    background: #5cb85c;
+  }
+  .res.draw {
+    background: #9c9c9c;
+  }
+  .res.loss {
+    background: #e05252;
+  }
+  .res.none {
+    color: var(--text-secondary);
+  }
+  .ellipsis {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .right {
+    text-align: right;
+  }
+  .link {
+    background: none;
+    border: 0;
+    color: var(--team-a);
+    text-decoration: underline;
+    padding: 0;
+    font-size: 12px;
+  }
+  @media (max-width: 640px) {
+    .row {
+      grid-template-columns: 1fr auto 28px;
+    }
+    .row > :nth-child(4),
+    .row > :nth-child(5) {
+      display: none;
+    }
+  }
+</style>
