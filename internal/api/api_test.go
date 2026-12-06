@@ -66,7 +66,10 @@ func server(t *testing.T, extra ...string) *httptest.Server {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { ap.Close() })
-	web := fstest.MapFS{"index.html": {Data: []byte("<html>app</html>")}}
+	web := fstest.MapFS{
+		"index.html":          {Data: []byte("<html>app</html>")},
+		"assets/index-ab1.js": {Data: []byte("app()")},
+	}
 	media := fstest.MapFS{"m1/card-a-01.png": {Data: []byte("png")}}
 	srv := httptest.NewServer(api.New(st, ap, web, media).Handler())
 	t.Cleanup(srv.Close)
@@ -149,14 +152,20 @@ func TestHeatmaps(t *testing.T) {
 
 func TestSPAFallback(t *testing.T) {
 	srv := server(t)
-	for _, path := range []string{"/", "/match/m1"} {
+	// index.html is revalidated (a rebuild changes the asset names it loads);
+	// the hashed assets are kept.
+	for path, cache := range map[string]string{
+		"/":                    "no-cache",
+		"/match/m1":            "no-cache",
+		"/assets/index-ab1.js": "public, max-age=31536000, immutable",
+	} {
 		res, err := http.Get(srv.URL + path)
 		if err != nil {
 			t.Fatal(err)
 		}
 		res.Body.Close()
-		if res.StatusCode != 200 {
-			t.Fatalf("GET %s: %d", path, res.StatusCode)
+		if res.StatusCode != 200 || res.Header.Get("Cache-Control") != cache {
+			t.Fatalf("GET %s: %d, Cache-Control %q, want %q", path, res.StatusCode, res.Header.Get("Cache-Control"), cache)
 		}
 	}
 }

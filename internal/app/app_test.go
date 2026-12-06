@@ -163,11 +163,11 @@ func fullSheet() Sheet {
 	return Sheet{
 		MatchID: "m1",
 		Own: TeamSheet{Style: "posse_de_bola", Formation: "4-2-1-3", Coach: "Eu", Players: []Player{
-			{Name: "Alfa", Number: intp(9), Position: "ca", Style: "oportunista", Starter: true},
+			{Name: "Alfa", Number: intp(9), Position: "ca", Style: "oportunista", DefStyle: "pressao", Starter: true},
 			{Name: "Beta", Position: "zc", Starter: false},
 		}},
 		Opp: TeamSheet{Formation: "4-4-2", Players: []Player{
-			{Name: "Rival", Number: intp(10), Position: "mat", Style: "ignorado", Starter: true},
+			{Name: "Rival", Number: intp(10), Position: "mat", Style: "ignorado", DefStyle: "ignorado", Starter: true},
 		}},
 		Instructions: []Instruction{
 			{Slot: "defence1", Instruction: "marcacao_individual", OppPlayer: "Rival"},
@@ -196,7 +196,7 @@ func TestSheetRoundTrip(t *testing.T) {
 	}
 	want := in
 	want.UpdatedAt = got.UpdatedAt
-	want.Opp.Players[0].Style = "" // opponent styles are not stored
+	want.Opp.Players[0].Style, want.Opp.Players[0].DefStyle = "", "" // opponent styles are not stored
 	want.Instructions = []Instruction{in.Instructions[1], in.Instructions[0]}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("round trip:\n got %+v\nwant %+v", got, want)
@@ -244,20 +244,26 @@ func TestKnownStyles(t *testing.T) {
 		}
 		time.Sleep(3 * time.Millisecond) // updated_at has millisecond resolution
 	}
-	put("old", Player{Name: "Alfa", Style: "oportunista"}, Player{Name: "Beta", Style: "destruidor"})
-	put("new", Player{Name: "Alfa", Style: "criador_de_jogadas"}, Player{Name: "Beta"}, Player{Name: "", Style: "x"})
+	put("old", Player{Name: "Alfa", Style: "oportunista", DefStyle: "pressao"}, Player{Name: "Beta", Style: "destruidor"})
+	put("new", Player{Name: "Alfa", Style: "criador_de_jogadas"}, Player{Name: "Beta"}, Player{Name: "", Style: "x"},
+		Player{Name: "Gama", DefStyle: "cobertura"})
 	got, err := a.KnownStyles(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]string{"Alfa": "criador_de_jogadas", "Beta": "destruidor"}
+	// Each style comes from the latest sheet that has it.
+	want := map[string]Styles{
+		"Alfa": {Style: "criador_de_jogadas", DefStyle: "pressao"},
+		"Beta": {Style: "destruidor"},
+		"Gama": {DefStyle: "cobertura"},
+	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("KnownStyles = %v, want %v", got, want)
 	}
 	// Re-saving the older sheet makes it the latest.
 	put("old", Player{Name: "Alfa", Style: "oportunista"})
 	got, _ = a.KnownStyles(ctx)
-	if got["Alfa"] != "oportunista" {
+	if got["Alfa"] != (Styles{Style: "oportunista"}) { // no sheet keeps "pressao" any more
 		t.Fatalf("KnownStyles after resave = %v", got)
 	}
 }

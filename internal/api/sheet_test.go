@@ -77,9 +77,9 @@ func TestSheetEndpoints(t *testing.T) {
 	url := srv.URL + "/api/matches/m1/sheet"
 
 	var got struct {
-		Saved       bool              `json:"saved"`
-		Sheet       app.Sheet         `json:"sheet"`
-		KnownStyles map[string]string `json:"known_styles"`
+		Saved       bool                  `json:"saved"`
+		Sheet       app.Sheet             `json:"sheet"`
+		KnownStyles map[string]app.Styles `json:"known_styles"`
 	}
 	raw := send(t, "GET", url, "", 200, &got)
 	if got.Saved || got.Sheet.MatchID != "m1" {
@@ -92,7 +92,7 @@ func TestSheetEndpoints(t *testing.T) {
 	}
 
 	body := `{"own":{"style":"posse_de_bola","formation":"4-2-1-3","coach":"Eu","players":[
-		{"name":"Alfa","number":9,"position":"ca","style":"oportunista","starter":true}]},
+		{"name":"Alfa","number":9,"position":"ca","style":"oportunista","def_style":"pressao","starter":true}]},
 		"opp":{"formation":"4-4-2","players":[{"name":"Rival","number":null,"position":"mat","style":"","starter":true}]},
 		"instructions":[{"slot":"defence1","instruction":"marcacao_individual","own_player":"","opp_player":"Rival"}],
 		"notes":"ok"}`
@@ -107,7 +107,7 @@ func TestSheetEndpoints(t *testing.T) {
 	if !got.Saved || got.Sheet.Own.Formation != "4-2-1-3" || len(got.Sheet.Instructions) != 1 || got.Sheet.Instructions[0].OppPlayer != "Rival" {
 		t.Fatalf("saved sheet = %+v", got)
 	}
-	if got.KnownStyles["Alfa"] != "oportunista" {
+	if got.KnownStyles["Alfa"] != (app.Styles{Style: "oportunista", DefStyle: "pressao"}) {
 		t.Fatalf("known_styles = %v", got.KnownStyles)
 	}
 }

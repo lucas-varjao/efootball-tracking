@@ -15,7 +15,7 @@ type Item struct {
 	Name        string   `json:"name"` // pt-BR name as the game shows it
 	Abbr        string   `json:"abbr"` // positions: in-game pt-BR abbreviation
 	Description string   `json:"description"`
-	Group       string   `json:"group"`     // player_style: attack|midfield|defence|goalkeeper; position: line; instruction: attack|defence
+	Group       string   `json:"group"`     // player_style: phase attack|defence|both; position: line; instruction: attack|defence
 	Positions   []string `json:"positions"` // player_style: position keys it applies to ([] when empty)
 	Target      string   `json:"target"`    // instruction: own | opponent | both
 	Active      bool     `json:"active"`

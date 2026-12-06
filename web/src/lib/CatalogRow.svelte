@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { GROUP_LABEL, TARGET_LABEL, deleteItem, putItem, slug, type Item } from './sheet';
+  import { GROUP_LABEL, PHASE_LABEL, TARGET_LABEL, deleteItem, putItem, slug, type Item } from './sheet';
 
   interface Props {
     item: Item;
@@ -18,10 +18,11 @@
   let dirty = $derived(JSON.stringify(draft) !== JSON.stringify(item));
 
   const GROUPS: Record<string, string[]> = {
-    player_style: ['attack', 'midfield', 'defence', 'goalkeeper'],
+    player_style: ['attack', 'defence', 'both'],
     position: ['goalkeeper', 'defence', 'midfield', 'attack'],
     instruction: ['attack', 'defence'],
   };
+  const groupLabel = (g: string) => (draft.kind === 'player_style' ? PHASE_LABEL : GROUP_LABEL)[g];
 
   function rename(name: string) {
     draft.name = name;
@@ -63,9 +64,9 @@
       <input class="abbr" bind:value={draft.abbr} placeholder="Sigla" aria-label="Sigla" maxlength="4" />
     {/if}
     {#if GROUPS[draft.kind]}
-      <select bind:value={draft.group} aria-label="Grupo">
+      <select bind:value={draft.group} aria-label={draft.kind === 'player_style' ? 'Lista (ofensivo ou defensivo)' : 'Grupo'}>
         <option value="">—</option>
-        {#each GROUPS[draft.kind] as g (g)}<option value={g}>{GROUP_LABEL[g]}</option>{/each}
+        {#each GROUPS[draft.kind] as g (g)}<option value={g}>{groupLabel(g)}</option>{/each}
       </select>
     {/if}
     {#if draft.kind === 'instruction'}

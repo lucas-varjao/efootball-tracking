@@ -16,9 +16,16 @@ var slots = []string{"attack1", "attack2", "defence1", "defence2"}
 type Player struct {
 	Name     string `json:"name"`
 	Number   *int   `json:"number"`
-	Position string `json:"position"` // position key
-	Style    string `json:"style"`    // player_style key; own side only, "" for opp
+	Position string `json:"position"`  // position key
+	Style    string `json:"style"`     // attacking player_style key; own side only, "" for opp
+	DefStyle string `json:"def_style"` // defensive player_style key; own side only
 	Starter  bool   `json:"starter"`
+}
+
+// Styles are a player's attacking and defensive playing styles.
+type Styles struct {
+	Style    string `json:"style"`
+	DefStyle string `json:"def_style"`
 }
 
 type TeamSheet struct {
@@ -104,13 +111,14 @@ ON CONFLICT (match_id) DO UPDATE SET
 	}
 	for side, t := range map[string]TeamSheet{"own": s.Own, "opp": s.Opp} {
 		for i, p := range t.Players {
-			style := p.Style
+			style, def := p.Style, p.DefStyle
 			if side == "opp" {
-				style = "" // styles are tracked for the user's players only
+				style, def = "", "" // styles are tracked for the user's players only
 			}
 			if _, err := tx.ExecContext(ctx,
-				`INSERT INTO sheet_players (match_id, side, idx, name, number, position, style, starter) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-				s.MatchID, side, i, p.Name, p.Number, p.Position, style, boolInt(p.Starter)); err != nil {
+				`INSERT INTO sheet_players (match_id, side, idx, name, number, position, style, def_style, starter)
+				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				s.MatchID, side, i, p.Name, p.Number, p.Position, style, def, boolInt(p.Starter)); err != nil {
 				return err
 			}
 		}
@@ -154,7 +162,7 @@ FROM sheets WHERE match_id = ?`, matchID).Scan(
 
 func loadPlayers(ctx context.Context, tx *sql.Tx, s *Sheet) error {
 	rows, err := tx.QueryContext(ctx,
-		`SELECT side, name, number, position, style, starter FROM sheet_players WHERE match_id = ? ORDER BY side, idx`, s.MatchID)
+		`SELECT side, name, number, position, style, def_style, starter FROM sheet_players WHERE match_id = ? ORDER BY side, idx`, s.MatchID)
 	if err != nil {
 		return err
 	}
@@ -164,7 +172,7 @@ func loadPlayers(ctx context.Context, tx *sql.Tx, s *Sheet) error {
 		var p Player
 		var number sql.NullInt64
 		var starter int
-		if err := rows.Scan(&side, &p.Name, &number, &p.Position, &p.Style, &starter); err != nil {
+		if err := rows.Scan(&side, &p.Name, &number, &p.Position, &p.Style, &p.DefStyle, &starter); err != nil {
 			return err
 		}
 		if number.Valid {
@@ -204,24 +212,31 @@ func loadInstructions(ctx context.Context, tx *sql.Tx, s *Sheet) error {
 	return nil
 }
 
-// KnownStyles maps each own-side player name to the non-empty style of the
-// most recently updated sheet that has one.
-func (a *App) KnownStyles(ctx context.Context) (map[string]string, error) {
+// KnownStyles maps each own-side player name to their styles: each one (attacking,
+// defensive) from the most recently updated sheet that has it.
+func (a *App) KnownStyles(ctx context.Context) (map[string]Styles, error) {
 	rows, err := a.db.QueryContext(ctx, `
-SELECT p.name, p.style FROM sheet_players p JOIN sheets s ON s.match_id = p.match_id
-WHERE p.side = 'own' AND p.name <> '' AND p.style <> ''
+SELECT p.name, p.style, p.def_style FROM sheet_players p JOIN sheets s ON s.match_id = p.match_id
+WHERE p.side = 'own' AND p.name <> '' AND (p.style <> '' OR p.def_style <> '')
 ORDER BY s.updated_at, s.match_id, p.idx`)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	styles := map[string]string{}
+	styles := map[string]Styles{}
 	for rows.Next() {
-		var name, style string
-		if err := rows.Scan(&name, &style); err != nil {
+		var name, style, def string
+		if err := rows.Scan(&name, &style, &def); err != nil {
 			return nil, err
 		}
-		styles[name] = style // later rows are newer sheets
+		known := styles[name] // later rows are newer sheets
+		if style != "" {
+			known.Style = style
+		}
+		if def != "" {
+			known.DefStyle = def
+		}
+		styles[name] = known
 	}
 	return styles, rows.Err()
 }

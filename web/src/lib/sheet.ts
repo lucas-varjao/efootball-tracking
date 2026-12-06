@@ -8,7 +8,7 @@ export interface Item {
   name: string;
   abbr: string; // positions: in-game abbreviation
   description: string;
-  group: string; // player_style: attack|midfield|defence|goalkeeper; position: line; instruction: attack|defence
+  group: string; // player_style: phase attack|defence|both; position: line; instruction: attack|defence
   positions: string[]; // player_style: position keys it applies to
   target: '' | 'own' | 'opponent' | 'both'; // instruction
   active: boolean;
@@ -19,8 +19,14 @@ export interface Player {
   name: string;
   number: number | null;
   position: string;
-  style: string;
+  style: string; // attacking playing style
+  def_style: string; // defensive playing style (v6.0.0+)
   starter: boolean;
+}
+
+export interface Styles {
+  style: string;
+  def_style: string;
 }
 
 export interface TeamSheet {
@@ -51,7 +57,7 @@ export interface Sheet {
 export interface SheetReply {
   saved: boolean;
   sheet: Sheet;
-  known_styles: Record<string, string>;
+  known_styles: Record<string, Styles>;
 }
 
 export const KIND_LABEL: Record<Kind, string> = {
@@ -67,6 +73,17 @@ export const GROUP_LABEL: Record<string, string> = {
   defence: 'Defesa',
   goalkeeper: 'Goleiro',
 };
+
+/** Which list a player style belongs to (its group): since v6.0.0 a player has one of each. */
+export const PHASE_LABEL: Record<string, string> = {
+  attack: 'Ofensivo',
+  defence: 'Defensivo',
+  both: 'Ofensivo e defensivo',
+};
+
+/** Player styles of one phase list (styles without a phase show in both). */
+export const stylesOf = (catalog: Item[], phase: 'attack' | 'defence') =>
+  catalog.filter((i) => i.kind === 'player_style' && (i.group === phase || i.group === 'both' || i.group === ''));
 
 export const TARGET_LABEL: Record<string, string> = {
   own: 'um jogador meu',
@@ -110,4 +127,11 @@ export function slug(name: string): string {
     .replace(/^_|_$/g, '');
 }
 
-export const emptyPlayer = (): Player => ({ name: '', number: null, position: '', style: '', starter: true });
+export const emptyPlayer = (): Player => ({
+  name: '',
+  number: null,
+  position: '',
+  style: '',
+  def_style: '',
+  starter: true,
+});

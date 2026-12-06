@@ -71,11 +71,18 @@ See `README.md` (Portuguese) for the approach and roadmap.
     item in the app keeps old sheets valid; never change a key.
   - The catalogue is seeded from `internal/app/catalog_seed.json` only when
     empty; after that the app is the source (Konami adds styles: Lucas adds
-    them in `#/catalogo`). The seed comes from `tools/catalog/research.json`
-    (pt-BR research with sources and confidence per item) through
-    `tools/catalog/mkseed.py`, where names read on the game's own screens
-    override the research. Items whose pt-BR name was not confirmed say so in
-    their description.
+    them in `#/catalogo`). A new seed never reaches an existing database: an
+    untouched catalogue (compare it with the old seed first) is refreshed by
+    deleting its rows with the dashboard stopped.
+  - The seed is built by `tools/catalog/mkseed.py`. Names read on the game's
+    own screens win; then eFHUB (`tools/catalog/efhub.json`, written by
+    `tools/catalog/efhub.py`: the pt-BR names, descriptions and fitting
+    positions of every playing style, from efhub.com's translation
+    dictionary and JS tables); then `tools/catalog/research.json` (earlier
+    research with sources) for team styles and instructions.
+  - Since v6.0.0 a player has an attacking and a defensive playing style. A
+    player style's `group` is its list (`attack`, `defence`, `both`), and a
+    sheet player has `style` (attacking) and `def_style` (defensive).
   - `GET /api/matches/{id}/sheet` returns the saved sheet, or one suggested
     from the detected lineups (`saved: false`) until it is saved.
   - Web routes: `#/<id>` (analysis), `#/<id>/ficha` (match sheet),
@@ -135,8 +142,13 @@ make serve                                                                 # htt
   sheet (the dashboard suggests them from earlier sheets).
 - Cards are matched to the report's roles (Hungarian on standardized shapes,
   GO -> role 1) so the average-formation pitch can show faces and names.
-- `tests/test_lineup.py` runs on OCR boxes of BAR x BAR frames
+- `tests/test_lineup.py` runs on OCR boxes of BAR x BAR and AVI x UDI frames
   (`tests/fixtures/`), so it needs no recording.
+- `uv run efb-match lineup <id>` prints the detection from the OCR cache in
+  seconds, without building the report: `--frames` gives one line per
+  keyframe, `--at <s>` the cards read on one keyframe, and
+  `--fixture <json> --times a,b,...` writes those keyframes as a test fixture
+  (the performance overlay along the top edge is dropped).
 
 ## Radar detection notes
 

@@ -82,18 +82,23 @@ no dashboard, também como rostos na formação média.
 ### Ficha da partida
 
 Na aba **Ficha da partida** de cada análise ficam as informações que o vídeo
-não dá ou que precisam de confirmação: jogadores usados com posição e estilo
-de jogo, estilo do time e formação dos dois lados, e as instruções
-individuais (quem recebeu "Defensivo" nos slots de ataque, em quem foi a
-marcação pressão). Antes de salvar, a ficha vem preenchida com o que foi
-lido das telas; os estilos dos seus jogadores vêm das fichas anteriores.
+não dá ou que precisam de confirmação: jogadores usados com posição e os
+dois estilos de jogo (ofensivo e defensivo, como no jogo desde a v6), estilo
+do time e formação dos dois lados, e as instruções individuais (quem recebeu
+"Defensivo" nos slots de ataque, em quem foi a marcação pressão). Antes de
+salvar, a ficha vem preenchida com o que foi lido das telas; os estilos dos
+seus jogadores vêm das fichas anteriores.
 
 O **catálogo** (`#/catalogo`) guarda estilos de time, estilos de jogador,
 posições e instruções em pt-BR e pode ser editado no app quando a Konami
-lançar novos. A carga inicial veio de uma pesquisa com fontes
-(`tools/catalog/research.json`) corrigida pelos nomes vistos nas telas do
-jogo; os nomes ainda não vistos no jogo dizem "a confirmar" na descrição.
-Os dados digitados ficam em `data/efb-app.sqlite`.
+lançar novos. Os estilos de jogador (nomes, descrições, posições e se são
+ofensivos ou defensivos) vêm do [eFHUB](https://efhub.com) (`uv run python
+tools/catalog/efhub.py` atualiza); o resto, de uma pesquisa com fontes
+(`tools/catalog/research.json`). Os nomes vistos nas telas do jogo têm
+prioridade. Os dados digitados ficam em `data/efb-app.sqlite`.
+
+`uv run efb-match lineup <id>` mostra o que foi lido das telas de escalação
+sem refazer o relatório (`--frames`, `--at <s>` para depurar).
 
 ## Gravação
 

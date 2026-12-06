@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/lucas-varjao/efootball-tracking/internal/app"
 	"github.com/lucas-varjao/efootball-tracking/internal/store"
@@ -98,6 +99,8 @@ func reply(w http.ResponseWriter, r *http.Request, v any, err error) {
 }
 
 // spa serves the built files and falls back to index.html for client routes.
+// Vite names the assets by content hash, so they can be kept; index.html must
+// be revalidated, or a browser keeps loading the assets of an older build.
 func spa(web fs.FS) http.Handler {
 	files := http.FileServerFS(web)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -106,6 +109,11 @@ func spa(web fs.FS) http.Handler {
 				r = r.Clone(r.Context())
 				r.URL.Path = "/"
 			}
+		}
+		if strings.HasPrefix(r.URL.Path, "/assets/") {
+			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		} else {
+			w.Header().Set("Cache-Control", "no-cache")
 		}
 		files.ServeHTTP(w, r)
 	})

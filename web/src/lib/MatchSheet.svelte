@@ -3,7 +3,7 @@
   import { teamColour } from './format';
   import SheetInstructions from './SheetInstructions.svelte';
   import SheetTeam from './SheetTeam.svelte';
-  import { getCatalog, getSheet, putSheet, type Instruction, type Item, type Sheet, type SlotKey } from './sheet';
+  import { getCatalog, getSheet, putSheet, type Instruction, type Item, type Sheet, type SlotKey, type Styles } from './sheet';
 
   interface Props {
     id: string;
@@ -18,7 +18,7 @@
   let catalog = $state<Item[]>([]);
   let sheet = $state<Sheet | null>(null);
   let slots = $state<Instruction[]>([]);
-  let knownStyles = $state<Record<string, string>>({});
+  let knownStyles = $state<Record<string, Styles>>({});
   let saved = $state(false);
   let snapshot = $state('');
   let status = $state<{ kind: 'ok' | 'error'; text: string } | null>(null);
@@ -148,10 +148,16 @@
   .banner.auto {
     border-left: 3px solid var(--team-a);
   }
+  /* My team has two style columns more than the opponent: it gets the wider side. */
   .cols {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(480px, 1fr));
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
     gap: 24px;
+  }
+  @media (max-width: 1100px) {
+    .cols {
+      grid-template-columns: minmax(0, 1fr);
+    }
   }
   section {
     margin-bottom: 18px;

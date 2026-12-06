@@ -1,32 +1,37 @@
 <script lang="ts">
-  import { emptyPlayer, type Item, type Player, type TeamSheet } from './sheet';
+  import { emptyPlayer, stylesOf, type Item, type Player, type Styles, type TeamSheet } from './sheet';
 
   interface Props {
     team: TeamSheet;
-    own: boolean; // the user's team: players get a playing style
+    own: boolean; // the user's team: players get playing styles
     catalog: Item[];
-    knownStyles: Record<string, string>;
+    knownStyles: Record<string, Styles>;
   }
   let { team = $bindable(), own, catalog, knownStyles }: Props = $props();
 
   const of = (kind: string) => catalog.filter((i) => i.kind === kind);
   let teamStyles = $derived(of('team_style'));
   let positions = $derived(of('position'));
-  let playerStyles = $derived(of('player_style'));
+  let attackStyles = $derived(stylesOf(catalog, 'attack'));
+  let defenceStyles = $derived(stylesOf(catalog, 'defence'));
   const label = (it: Item) => (it.active ? it.name : `${it.name} (inativo)`);
   const usable = (list: Item[], current: string) => list.filter((i) => i.active || i.key === current);
   const unknown = (list: Item[], key: string) => key !== '' && !list.some((i) => i.key === key);
+  const styleName = (key: string) => catalog.find((i) => i.kind === 'player_style' && i.key === key)?.name ?? key;
 
   // Styles that apply to the player's position first, the rest after.
-  function stylesFor(p: Player) {
-    const list = usable(playerStyles, p.style);
-    const fits = list.filter((s) => s.positions.includes(p.position));
-    return { fits, rest: list.filter((s) => !fits.includes(s)) };
+  function stylesFor(list: Item[], position: string, current: string) {
+    const all = usable(list, current);
+    const fits = all.filter((s) => s.positions.includes(position));
+    return { fits, rest: all.filter((s) => !fits.includes(s)) };
   }
 
   function setName(p: Player, name: string) {
     p.name = name;
-    if (own && !p.style && knownStyles[name]) p.style = knownStyles[name];
+    const known = own ? knownStyles[name] : undefined;
+    if (!known) return;
+    if (!p.style) p.style = known.style;
+    if (!p.def_style) p.def_style = known.def_style;
   }
   function move(i: number, d: number) {
     const j = i + d;
@@ -35,6 +40,22 @@
   }
   let starters = $derived(team.players.filter((p) => p.starter).length);
 </script>
+
+{#snippet styleSelect(list: Item[], p: Player, value: string, set: (key: string) => void, name: string)}
+  {@const st = stylesFor(list, p.position, value)}
+  <select {value} onchange={(e) => set(e.currentTarget.value)} aria-label={name} class:empty={!value}>
+    <option value="">—</option>
+    {#if st.fits.length}
+      <optgroup label="Da posição">
+        {#each st.fits as s (s.key)}<option value={s.key}>{label(s)}</option>{/each}
+      </optgroup>
+    {/if}
+    <optgroup label={st.fits.length ? 'Outros' : 'Estilos'}>
+      {#each st.rest as s (s.key)}<option value={s.key}>{label(s)}</option>{/each}
+    </optgroup>
+    {#if unknown(list, value)}<option value={value}>{styleName(value)}</option>{/if}
+  </select>
+{/snippet}
 
 <div class="fields">
   <label>
@@ -63,7 +84,7 @@
       <th class="numcol">Nº</th>
       <th>Jogador</th>
       <th>Posição</th>
-      {#if own}<th>Estilo de jogo</th>{/if}
+      {#if own}<th>Estilo ofensivo</th><th>Estilo defensivo</th>{/if}
       <th title="Titular">Tit.</th>
       <th></th>
     </tr>
@@ -100,21 +121,8 @@
           </select>
         </td>
         {#if own}
-          {@const st = stylesFor(p)}
-          <td>
-            <select bind:value={p.style} aria-label="Estilo de jogo" class:empty={!p.style}>
-              <option value="">—</option>
-              {#if st.fits.length}
-                <optgroup label="Da posição">
-                  {#each st.fits as s (s.key)}<option value={s.key}>{label(s)}</option>{/each}
-                </optgroup>
-              {/if}
-              <optgroup label={st.fits.length ? 'Outros' : 'Estilos'}>
-                {#each st.rest as s (s.key)}<option value={s.key}>{label(s)}</option>{/each}
-              </optgroup>
-              {#if unknown(playerStyles, p.style)}<option value={p.style}>{p.style}</option>{/if}
-            </select>
-          </td>
+          <td>{@render styleSelect(attackStyles, p, p.style, (k) => (p.style = k), 'Estilo ofensivo')}</td>
+          <td>{@render styleSelect(defenceStyles, p, p.def_style, (k) => (p.def_style = k), 'Estilo defensivo')}</td>
         {/if}
         <td><input type="checkbox" bind:checked={p.starter} aria-label="Titular" /></td>
         <td class="actions">

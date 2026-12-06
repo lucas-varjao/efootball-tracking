@@ -58,9 +58,9 @@ func (s *Server) deleteItem(w http.ResponseWriter, r *http.Request) {
 
 // sheetReply is the body of GET /api/matches/{id}/sheet.
 type sheetReply struct {
-	Saved       bool              `json:"saved"`
-	Sheet       app.Sheet         `json:"sheet"`
-	KnownStyles map[string]string `json:"known_styles"`
+	Saved       bool                  `json:"saved"`
+	Sheet       app.Sheet             `json:"sheet"`
+	KnownStyles map[string]app.Styles `json:"known_styles"`
 }
 
 func (s *Server) getSheet(w http.ResponseWriter, r *http.Request) {
@@ -145,7 +145,7 @@ func (s *Server) suggest(ctx context.Context, id string) (app.Sheet, error) {
 		for _, c := range l.Players {
 			p := app.Player{Name: c.Name, Number: c.Number, Position: cat.find("position", c.Position), Starter: true}
 			if l.Team == "a" {
-				p.Style = known[c.Name]
+				p.Style, p.DefStyle = known[c.Name].Style, known[c.Name].DefStyle
 			}
 			t.Players = append(t.Players, p)
 		}

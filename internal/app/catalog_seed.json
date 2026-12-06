@@ -51,7 +51,7 @@
   {
    "kind": "team_style",
    "key": "long_ball",
-   "name": "Bola longa",
+   "name": "Passe longo",
    "description": "Evita a pressão do meio-campo com passes diretos para atacantes fortes que seguram a bola e envolvem os companheiros.",
    "active": true,
    "sort": 4,
@@ -198,7 +198,7 @@
    "abbr": "PTD",
    "name": "Ponta direita",
    "group": "attack",
-   "description": "Sigla ainda não vista nas telas do jogo.",
+   "description": "",
    "active": true,
    "sort": 10,
    "positions": [],
@@ -236,9 +236,25 @@
    "positions": [
     "cf"
    ],
-   "description": "Pressiona a última linha de defesa e busca receber bolas em profundidade nas costas dos zagueiros.",
+   "description": "Artilheiro voraz que parte pra cima do último zagueiro.",
    "active": true,
    "sort": 0,
+   "abbr": "",
+   "target": ""
+  },
+  {
+   "kind": "player_style",
+   "key": "dummy_runner",
+   "name": "Puxa marcação",
+   "group": "attack",
+   "positions": [
+    "cf",
+    "ss",
+    "amf"
+   ],
+   "description": "Jogador que atrai a defesa para criar espaços a serem explorados por outros jogadores.",
+   "active": true,
+   "sort": 1,
    "abbr": "",
    "target": ""
   },
@@ -250,9 +266,244 @@
    "positions": [
     "cf"
    ],
-   "description": "Fica dentro da grande área esperando o passe final, evitando sair da zona de definição.",
+   "description": "Artilheiro que fica na grande área esperando pela bola.",
    "active": true,
-   "sort": 1,
+   "sort": 2,
+   "abbr": "",
+   "target": ""
+  },
+  {
+   "kind": "player_style",
+   "key": "prolific_winger",
+   "name": "Ala produtivo",
+   "group": "attack",
+   "positions": [
+    "rwf",
+    "lwf"
+   ],
+   "description": "Um jogador que se posiciona nas laterais para receber passes e corta para dentro quando surge uma chance.",
+   "active": true,
+   "sort": 3,
+   "abbr": "",
+   "target": ""
+  },
+  {
+   "kind": "player_style",
+   "key": "classic_no_10",
+   "name": "Clássico nº 10",
+   "group": "attack",
+   "positions": [
+    "ss",
+    "amf"
+   ],
+   "description": "Posiciona-se em uma linha alta para iniciar ataques e também tenta o gol quando a chance surge.",
+   "active": true,
+   "sort": 4,
+   "abbr": "",
+   "target": ""
+  },
+  {
+   "kind": "player_style",
+   "key": "hole_player",
+   "name": "Jogador de infiltração",
+   "group": "attack",
+   "positions": [
+    "ss",
+    "amf",
+    "rmf",
+    "lmf",
+    "cmf"
+   ],
+   "description": "Jogador com ótima visão de gol que avança em qualquer oportunidade.",
+   "active": true,
+   "sort": 5,
+   "abbr": "",
+   "target": ""
+  },
+  {
+   "kind": "player_style",
+   "key": "box_to_box",
+   "name": "Meia versátil",
+   "group": "attack",
+   "positions": [
+    "rmf",
+    "lmf",
+    "cmf",
+    "dmf"
+   ],
+   "description": "Um jogador que cobre cada pedaço do campo durante todos os 90 minutos.",
+   "active": true,
+   "sort": 6,
+   "abbr": "",
+   "target": ""
+  },
+  {
+   "kind": "player_style",
+   "key": "anchor_man",
+   "name": "Primeiro volante",
+   "group": "attack",
+   "positions": [
+    "dmf"
+   ],
+   "description": "Volante recuado que protege a defesa.",
+   "active": true,
+   "sort": 7,
+   "abbr": "",
+   "target": ""
+  },
+  {
+   "kind": "player_style",
+   "key": "extra_frontman",
+   "name": "Atacante surpresa",
+   "group": "attack",
+   "positions": [
+    "cb"
+   ],
+   "description": "Jogador de defesa que gosta de avançar e surpreender a retaguarda adversária quando tem oportunidade.",
+   "active": true,
+   "sort": 8,
+   "abbr": "",
+   "target": ""
+  },
+  {
+   "kind": "player_style",
+   "key": "offensive_full_back",
+   "name": "Lateral ofensivo",
+   "group": "attack",
+   "positions": [
+    "rb",
+    "lb"
+   ],
+   "description": "Um lateral com mentalidade ofensiva que avança para o ataque quanto tiver a chance.",
+   "active": true,
+   "sort": 9,
+   "abbr": "",
+   "target": ""
+  },
+  {
+   "kind": "player_style",
+   "key": "defensive_full_back",
+   "name": "Lateral defensivo",
+   "group": "attack",
+   "positions": [
+    "rb",
+    "lb"
+   ],
+   "description": "Um lateral que prefere ficar recuado e cumprir com os deveres defensivos.",
+   "active": true,
+   "sort": 10,
+   "abbr": "",
+   "target": ""
+  },
+  {
+   "kind": "player_style",
+   "key": "deep_lying_forward",
+   "name": "Atacante pivô",
+   "group": "attack",
+   "positions": [
+    "cf",
+    "ss"
+   ],
+   "description": "Um atacante que tem disposição para voltar para receber a bola e ajudar a criar chances.",
+   "active": true,
+   "sort": 11,
+   "abbr": "",
+   "target": ""
+  },
+  {
+   "kind": "player_style",
+   "key": "creative_playmaker",
+   "name": "Armador criativo",
+   "group": "attack",
+   "positions": [
+    "ss",
+    "rwf",
+    "lwf",
+    "amf",
+    "rmf",
+    "lmf"
+   ],
+   "description": "Um jogador que tira vantagem de qualquer abertura na defesa para armar ataques e passes para chutes a gol.",
+   "active": true,
+   "sort": 12,
+   "abbr": "",
+   "target": ""
+  },
+  {
+   "kind": "player_style",
+   "key": "build_up",
+   "name": "Defensor criativo",
+   "group": "attack",
+   "positions": [
+    "cb"
+   ],
+   "description": "Com um posicionamento mais recuado, participa da construção de ataques.",
+   "active": true,
+   "sort": 13,
+   "abbr": "",
+   "target": ""
+  },
+  {
+   "kind": "player_style",
+   "key": "roaming_flank",
+   "name": "Lateral móvel",
+   "group": "attack",
+   "positions": [
+    "rwf",
+    "lwf",
+    "rmf",
+    "lmf"
+   ],
+   "description": "Um jogador que tende a cortar para dentro a partir das laterais para receber passes.",
+   "active": true,
+   "sort": 14,
+   "abbr": "",
+   "target": ""
+  },
+  {
+   "kind": "player_style",
+   "key": "cross_specialist",
+   "name": "Perito em cruzamento",
+   "group": "attack",
+   "positions": [
+    "rwf",
+    "lwf",
+    "rmf",
+    "lmf"
+   ],
+   "description": "Um jogador que fica perto da lateral esperando uma chance para cruzar a bola.",
+   "active": true,
+   "sort": 15,
+   "abbr": "",
+   "target": ""
+  },
+  {
+   "kind": "player_style",
+   "key": "orchestrator",
+   "name": "Orquestrador",
+   "group": "attack",
+   "positions": [
+    "cmf",
+    "dmf"
+   ],
+   "description": "Um jogador que fica em posições mais recuadas, pronto para armar ataques.",
+   "active": true,
+   "sort": 16,
+   "abbr": "",
+   "target": ""
+  },
+  {
+   "kind": "player_style",
+   "key": "full_back_finisher",
+   "name": "Lateral atacante",
+   "group": "attack",
+   "positions": [
+    "rb",
+    "lb"
+   ],
+   "description": "Um lateral ofensivo que gosta de chegar no ataque pelo meio.",
+   "active": true,
+   "sort": 17,
    "abbr": "",
    "target": ""
   },
@@ -264,261 +515,7 @@
    "positions": [
     "cf"
    ],
-   "description": "Atacante fisicamente forte que segura o jogo, protege a bola e serve de ponto focal do ataque.",
-   "active": true,
-   "sort": 2,
-   "abbr": "",
-   "target": ""
-  },
-  {
-   "kind": "player_style",
-   "key": "deep_lying_forward",
-   "name": "Atacante-Pivô",
-   "group": "attack",
-   "positions": [
-    "cf",
-    "ss"
-   ],
-   "description": "Recua para receber a bola, ligar o jogo com o meio-campo e ajudar a criar as jogadas de ataque.",
-   "active": true,
-   "sort": 3,
-   "abbr": "",
-   "target": ""
-  },
-  {
-   "kind": "player_style",
-   "key": "dummy_runner",
-   "name": "Corredor chamariz",
-   "group": "attack",
-   "positions": [
-    "cf",
-    "ss",
-    "amf"
-   ],
-   "description": "Faz corridas de isca que arrastram os defensores e abrem espaço para os companheiros. (nome em pt-BR a confirmar no jogo)",
-   "active": true,
-   "sort": 4,
-   "abbr": "",
-   "target": ""
-  },
-  {
-   "kind": "player_style",
-   "key": "prolific_winger",
-   "name": "Ala produtivo",
-   "group": "attack",
-   "positions": [
-    "lwf",
-    "rwf"
-   ],
-   "description": "Recebe aberto na lateral e corta para dentro rumo ao gol quando surge espaço.",
-   "active": true,
-   "sort": 5,
-   "abbr": "",
-   "target": ""
-  },
-  {
-   "kind": "player_style",
-   "key": "roaming_flank",
-   "name": "Ala móvel",
-   "group": "attack",
-   "positions": [
-    "lwf",
-    "rwf",
-    "lmf",
-    "rmf"
-   ],
-   "description": "Sai da faixa lateral para zonas centrais, criando chances de finalização e combinando com os atacantes. (nome em pt-BR a confirmar no jogo)",
-   "active": true,
-   "sort": 6,
-   "abbr": "",
-   "target": ""
-  },
-  {
-   "kind": "player_style",
-   "key": "cross_specialist",
-   "name": "Perito em cruzamento",
-   "group": "attack",
-   "positions": [
-    "lwf",
-    "rwf",
-    "lmf",
-    "rmf"
-   ],
-   "description": "Fica aberto junto à linha lateral, vai até o fundo e cruza para a área.",
-   "active": true,
-   "sort": 7,
-   "abbr": "",
-   "target": ""
-  },
-  {
-   "kind": "player_style",
-   "key": "creative_playmaker",
-   "name": "Armador criativo",
-   "group": "midfield",
-   "positions": [
-    "ss",
-    "lwf",
-    "rwf",
-    "amf",
-    "lmf",
-    "rmf"
-   ],
-   "description": "Organizador que se move pelas brechas da marcação para iniciar ataques e deixar companheiros em condição de finalizar.",
-   "active": true,
-   "sort": 8,
-   "abbr": "",
-   "target": ""
-  },
-  {
-   "kind": "player_style",
-   "key": "classic_no_10",
-   "name": "Clássico nº 10",
-   "group": "midfield",
-   "positions": [
-    "ss",
-    "amf"
-   ],
-   "description": "Atua adiantado, comanda a criação e arrisca chutes de média distância quando há brecha.",
-   "active": true,
-   "sort": 9,
-   "abbr": "",
-   "target": ""
-  },
-  {
-   "kind": "player_style",
-   "key": "hole_player",
-   "name": "Jogador de infiltração",
-   "group": "midfield",
-   "positions": [
-    "ss",
-    "amf",
-    "lmf",
-    "rmf",
-    "cmf"
-   ],
-   "description": "Avança sempre que há espaço na defesa rival e surge de surpresa em zonas perigosas da área.",
-   "active": true,
-   "sort": 10,
-   "abbr": "",
-   "target": ""
-  },
-  {
-   "kind": "player_style",
-   "key": "box_to_box",
-   "name": "Meia versátil",
-   "group": "midfield",
-   "positions": [
-    "lmf",
-    "rmf",
-    "cmf",
-    "dmf"
-   ],
-   "description": "Cobre uma grande faixa do campo, ajudando tanto na construção quanto na recomposição defensiva.",
-   "active": true,
-   "sort": 11,
-   "abbr": "",
-   "target": ""
-  },
-  {
-   "kind": "player_style",
-   "key": "orchestrator",
-   "name": "Orquestrador",
-   "group": "midfield",
-   "positions": [
-    "cmf",
-    "dmf"
-   ],
-   "description": "Joga mais recuado e é a opção segura para limpar a primeira saída de bola e ditar o ritmo com passes longos.",
-   "active": true,
-   "sort": 12,
-   "abbr": "",
-   "target": ""
-  },
-  {
-   "kind": "player_style",
-   "key": "anchor_man",
-   "name": "Primeiro volante",
-   "group": "midfield",
-   "positions": [
-    "dmf"
-   ],
-   "description": "Fica à frente dos zagueiros como escudo central, protegendo a linha defensiva.",
-   "active": true,
-   "sort": 13,
-   "abbr": "",
-   "target": ""
-  },
-  {
-   "kind": "player_style",
-   "key": "destroyer",
-   "name": "O Destruidor",
-   "group": "midfield",
-   "positions": [
-    "cmf",
-    "dmf",
-    "rb",
-    "lb",
-    "cb"
-   ],
-   "description": "Pressiona agressivamente o portador da bola e vence disputas para quebrar o jogo do adversário.",
-   "active": true,
-   "sort": 14,
-   "abbr": "",
-   "target": ""
-  },
-  {
-   "kind": "player_style",
-   "key": "build_up",
-   "name": "Construtor",
-   "group": "defence",
-   "positions": [
-    "cb"
-   ],
-   "description": "Zagueiro que sai jogando e inicia os ataques desde a defesa com passes controlados. (nome em pt-BR a confirmar no jogo)",
-   "active": true,
-   "sort": 15,
-   "abbr": "",
-   "target": ""
-  },
-  {
-   "kind": "player_style",
-   "key": "extra_frontman",
-   "name": "Atacante surpresa",
-   "group": "defence",
-   "positions": [
-    "cb"
-   ],
-   "description": "Defensor aventureiro que avança para se juntar ao ataque sempre que possível.",
-   "active": true,
-   "sort": 16,
-   "abbr": "",
-   "target": ""
-  },
-  {
-   "kind": "player_style",
-   "key": "offensive_full_back",
-   "name": "Lateral ofensivo",
-   "group": "defence",
-   "positions": [
-    "lb",
-    "rb"
-   ],
-   "description": "Lateral que avança pela faixa lateral para apoiar o ataque e dar amplitude sempre que há chance.",
-   "active": true,
-   "sort": 17,
-   "abbr": "",
-   "target": ""
-  },
-  {
-   "kind": "player_style",
-   "key": "defensive_full_back",
-   "name": "Lateral defensivo",
-   "group": "defence",
-   "positions": [
-    "lb",
-    "rb"
-   ],
-   "description": "Lateral que prefere ficar recuado e cumprir os deveres defensivos.",
+   "description": "Um jogador que se posiciona no ataque como pivô e protege a bola com seu porte físico.",
    "active": true,
    "sort": 18,
    "abbr": "",
@@ -526,14 +523,13 @@
   },
   {
    "kind": "player_style",
-   "key": "full_back_finisher",
-   "name": "Lateral atacante",
-   "group": "defence",
+   "key": "build_up_goalkeeper",
+   "name": "Goleiro construtor",
+   "group": "attack",
    "positions": [
-    "lb",
-    "rb"
+    "gk"
    ],
-   "description": "Lateral ofensivo que gosta de chegar ao ataque pelo meio e ajudar a finalizar perto da área.",
+   "description": "Sem descrição no eFHUB.",
    "active": true,
    "sort": 19,
    "abbr": "",
@@ -541,13 +537,13 @@
   },
   {
    "kind": "player_style",
-   "key": "offensive_goalkeeper",
-   "name": "Goleiro construtor",
-   "group": "goalkeeper",
+   "key": "high_line_goalkeeper",
+   "name": "Goleiro adiantado",
+   "group": "attack",
    "positions": [
     "gk"
    ],
-   "description": "Posiciona-se em linha alta e participa da construção da jogada quando um companheiro está com a bola.",
+   "description": "Sem descrição no eFHUB.",
    "active": true,
    "sort": 20,
    "abbr": "",
@@ -555,111 +551,9 @@
   },
   {
    "kind": "player_style",
-   "key": "defensive_goalkeeper",
-   "name": "Goleiro defensivo",
-   "group": "goalkeeper",
-   "positions": [
-    "gk"
-   ],
-   "description": "Goleiro tradicional que fica perto do gol, foca em defender chutes e raramente sai da área. (nome em pt-BR a confirmar no jogo)",
-   "active": true,
-   "sort": 21,
-   "abbr": "",
-   "target": ""
-  },
-  {
-   "kind": "player_style",
-   "key": "front_line_pressure",
-   "name": "Pressão no ataque",
-   "group": "attack",
-   "positions": [
-    "cf",
-    "ss",
-    "lwf",
-    "rwf"
-   ],
-   "description": "Pressiona o goleiro e os defensores adversários desde a linha de frente assim que a bola é perdida.",
-   "active": true,
-   "sort": 22,
-   "abbr": "",
-   "target": ""
-  },
-  {
-   "kind": "player_style",
-   "key": "front_line_poacher",
-   "name": "Caçador da linha de frente",
-   "group": "attack",
-   "positions": [
-    "cf",
-    "ss",
-    "lwf",
-    "rwf"
-   ],
-   "description": "Lê as linhas de passe e escolhe posições inteligentes para interromper a saída de bola do adversário. (nome em pt-BR a confirmar no jogo)",
-   "active": true,
-   "sort": 23,
-   "abbr": "",
-   "target": ""
-  },
-  {
-   "kind": "player_style",
-   "key": "attack_outlet",
-   "name": "Saída de ataque",
-   "group": "attack",
-   "positions": [
-    "cf",
-    "ss",
-    "lwf",
-    "rwf",
-    "amf"
-   ],
-   "description": "Economiza energia sem marcar, ficando à frente à espera do contra-ataque. (nome em pt-BR a confirmar no jogo)",
-   "active": true,
-   "sort": 24,
-   "abbr": "",
-   "target": ""
-  },
-  {
-   "kind": "player_style",
-   "key": "all_action_defender",
-   "name": "Defensor multifuncional",
-   "group": "midfield",
-   "positions": [
-    "amf",
-    "lmf",
-    "rmf",
-    "cmf",
-    "dmf"
-   ],
-   "description": "Recompõe com intensidade e reage aos ataques adversários, saindo da posição para desafiar quem está com a bola. (nome em pt-BR a confirmar no jogo)",
-   "active": true,
-   "sort": 25,
-   "abbr": "",
-   "target": ""
-  },
-  {
-   "kind": "player_style",
-   "key": "pass_disruptor",
-   "name": "Bloqueador de passes",
-   "group": "midfield",
-   "positions": [
-    "amf",
-    "lmf",
-    "rmf",
-    "cmf",
-    "dmf"
-   ],
-   "description": "Defende cortando as linhas de passe, antecipando os passes em vez de perseguir a bola. (nome em pt-BR a confirmar no jogo)",
-   "active": true,
-   "sort": 26,
-   "abbr": "",
-   "target": ""
-  },
-  {
-   "kind": "player_style",
-   "key": "covering_role",
-   "name": "Papel de cobertura",
-   "group": "midfield",
+   "key": "destroyer",
+   "name": "O destruidor",
+   "group": "both",
    "positions": [
     "cmf",
     "dmf",
@@ -667,9 +561,155 @@
     "lb",
     "cb"
    ],
-   "description": "Cobre os companheiros que saem da posição para perseguir a bola, mantendo o equilíbrio da linha defensiva. (nome em pt-BR a confirmar no jogo)",
+   "description": "Pressiona de forma agressiva quando está perto de um adversário com a bola.",
+   "active": true,
+   "sort": 21,
+   "abbr": "",
+   "target": ""
+  },
+  {
+   "kind": "player_style",
+   "key": "offensive_goalkeeper",
+   "name": "Goleiro ofensivo",
+   "group": "defence",
+   "positions": [
+    "gk"
+   ],
+   "description": "Sai de forma agressiva para fechar os ângulos de chute e reage a bolas lançadas por trás da defesa.",
+   "active": true,
+   "sort": 22,
+   "abbr": "",
+   "target": ""
+  },
+  {
+   "kind": "player_style",
+   "key": "defensive_goalkeeper",
+   "name": "Goleiro defensivo",
+   "group": "defence",
+   "positions": [
+    "gk"
+   ],
+   "description": "Mantém o posicionamento perto do gol e evita sair de maneira afoita.",
+   "active": true,
+   "sort": 23,
+   "abbr": "",
+   "target": ""
+  },
+  {
+   "kind": "player_style",
+   "key": "press_back",
+   "name": "Pressão recuada",
+   "group": "defence",
+   "positions": [],
+   "description": "Sem descrição no eFHUB. Sem posições no eFHUB: confira no jogo antes de ativar.",
+   "active": false,
+   "sort": 24,
+   "abbr": "",
+   "target": ""
+  },
+  {
+   "kind": "player_style",
+   "key": "front_line_pressure",
+   "name": "Pressão no ataque",
+   "group": "defence",
+   "positions": [
+    "cf",
+    "ss",
+    "rwf",
+    "lwf"
+   ],
+   "description": "Pressiona de forma agressiva o goleiro e os defensores adversários na linha de ataque.",
+   "active": true,
+   "sort": 25,
+   "abbr": "",
+   "target": ""
+  },
+  {
+   "kind": "player_style",
+   "key": "front_line_poacher",
+   "name": "Ladrão no ataque",
+   "group": "defence",
+   "positions": [
+    "cf",
+    "ss",
+    "rwf",
+    "lwf"
+   ],
+   "description": "Observa as linhas de passe do adversário e ocupa espaços de forma inteligente.",
+   "active": true,
+   "sort": 26,
+   "abbr": "",
+   "target": ""
+  },
+  {
+   "kind": "player_style",
+   "key": "attack_outlet",
+   "name": "Saída ofensiva",
+   "group": "defence",
+   "positions": [
+    "cf",
+    "ss",
+    "rwf",
+    "lwf",
+    "amf"
+   ],
+   "description": "Evita defender para poupar energia de acordo com a situação, e continua no ataque esperando uma oportunidade.",
    "active": true,
    "sort": 27,
+   "abbr": "",
+   "target": ""
+  },
+  {
+   "kind": "player_style",
+   "key": "all_action_defender",
+   "name": "Defensor participativo",
+   "group": "defence",
+   "positions": [
+    "amf",
+    "rmf",
+    "lmf",
+    "cmf",
+    "dmf"
+   ],
+   "description": "Corre profundamente para trás quando o time se defende e reage aos ataques do adversário.",
+   "active": true,
+   "sort": 28,
+   "abbr": "",
+   "target": ""
+  },
+  {
+   "kind": "player_style",
+   "key": "pass_disruptor",
+   "name": "Interceptador de passe",
+   "group": "defence",
+   "positions": [
+    "amf",
+    "rmf",
+    "lmf",
+    "cmf",
+    "dmf"
+   ],
+   "description": "Defende bloqueando ativamente as linhas de passe do adversário.",
+   "active": true,
+   "sort": 29,
+   "abbr": "",
+   "target": ""
+  },
+  {
+   "kind": "player_style",
+   "key": "covering_role",
+   "name": "Cobertura",
+   "group": "defence",
+   "positions": [
+    "cmf",
+    "dmf",
+    "rb",
+    "lb",
+    "cb"
+   ],
+   "description": "Faz ativamente a cobertura de companheiros que estejam marcando de perto.",
+   "active": true,
+   "sort": 30,
    "abbr": "",
    "target": ""
   },
@@ -679,27 +719,60 @@
    "name": "Mestre da linha alta",
    "group": "defence",
    "positions": [
-    "cb",
+    "rb",
     "lb",
-    "rb"
+    "cb"
    ],
-   "description": "Mantém a linha defensiva e o posicionamento do time, movendo-se com a linha alta e cobrindo o espaço às costas. (nome em pt-BR a confirmar no jogo)",
+   "description": "Tenta formar uma linha defensiva eficaz, mantendo a formação intacta quando defende.",
    "active": true,
-   "sort": 28,
+   "sort": 31,
+   "abbr": "",
+   "target": ""
+  },
+  {
+   "kind": "player_style",
+   "key": "tough_marker",
+   "name": "Marcador forte",
+   "group": "defence",
+   "positions": [
+    "dmf",
+    "rb",
+    "lb",
+    "cb"
+   ],
+   "description": "Marca um atacante com vontade, limitando o espaço dele.",
+   "active": true,
+   "sort": 32,
+   "abbr": "",
+   "target": ""
+  },
+  {
+   "kind": "player_style",
+   "key": "deep_defender",
+   "name": "Defensor recuado",
+   "group": "defence",
+   "positions": [
+    "rb",
+    "lb",
+    "cb"
+   ],
+   "description": "Marca o atacante a certa distância, tentando proteger o espaço nas costas.",
+   "active": true,
+   "sort": 33,
    "abbr": "",
    "target": ""
   },
   {
    "kind": "player_style",
    "key": "sweeper_goalkeeper",
-   "name": "Goleiro adiantado",
-   "group": "goalkeeper",
+   "name": "Goleiro-líbero",
+   "group": "defence",
    "positions": [
     "gk"
    ],
-   "description": "Joga em linha alta e cobre a área atrás da defesa para evitar contra-ataques.",
+   "description": "Posiciona-se em uma linha alta e corre para cobrir uma área ampla por trás da defesa.",
    "active": true,
-   "sort": 29,
+   "sort": 34,
    "abbr": "",
    "target": ""
   },
