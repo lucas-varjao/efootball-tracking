@@ -118,6 +118,55 @@ def _lineups(rec: recordings.Recording, rep: report.Report, screens: list[gamest
     return det
 
 
+def lineups(args: argparse.Namespace) -> None:
+    """What the lineup screens give, without building the report: the merged
+    lineups, slots and changes; per-frame reads with --frames / --at; a test
+    fixture of chosen frames with --fixture."""
+    p = _paths(args.id)
+    frames = lineup.read(str(p["video"]), refresh=args.refresh)
+    if args.fixture:
+        times = {float(t) for t in args.times.split(",")}
+        # The performance overlay (FPS, CPU, GPU) runs along the top edge, above any game text.
+        keep = [{"t": t, "boxes": [[round(b.x0), round(b.y0), round(b.x1), round(b.y1), b.text]
+                                   for b in bx if b.y1 > 32]}
+                for t, bx in frames if t in times]
+        missing = times - {f["t"] for f in keep}
+        if missing:
+            raise SystemExit(f"no OCR'd keyframe at {sorted(missing)}; see --frames")
+        Path(args.fixture).write_text(json.dumps(keep, ensure_ascii=False, indent=0) + "\n")
+        print(f"{len(keep)} frames -> {args.fixture}")
+        return
+    kickoff = args.kickoff
+    if kickoff is None and p["positions"].exists():
+        fps = probe_fps(str(p["video"])) if p["video"].exists() else 60.0
+        kickoff = _kickoff(pd.read_parquet(p["positions"], columns=["frame"]), fps)
+    print(f"{len(frames)} keyframes read, kickoff at {kickoff}")
+    for t, boxes in frames:
+        if not args.frames and (args.at is None or abs(t - args.at) > 0.5):
+            continue
+        s = lineup.parse_screen(boxes, t)
+        extra = [f"starters {len(rows)}" for rows in [lineup.parse_starters(boxes)] if rows]
+        extra += [f"slots {slots}" for slots in [lineup.parse_slots(boxes)] if slots]
+        extra += [f"detail {d}" for d in [lineup.parse_detail(boxes)] if d]
+        head = (f"team {s.team} tab {s.tab or '-'} {s.formation or '-'} · {s.style} · {s.coach} · "
+                f"{len(s.cards)} cards") if s else "no lineup"
+        print(f"{t:7.2f}s {head}", *extra, sep=" | ")
+        if s and args.at is not None:
+            for c in s.cards:
+                print(f"         {c.position or '?':4} {c.name:26} {c.rating or '':>4} ({c.x:.0f}, {c.y:.0f})")
+    det = lineup.detect(frames, kickoff)
+    for t in det.teams.values():
+        print(f"\nteam {t.team} ({t.tab or 'single'} layout from {t.photo_t}s): {t.coach} · {t.style} · "
+              f"{t.formations}")
+        for i, c in enumerate(t.cards):
+            print(f"  {i + 1:2} {c.position or '?':4} {c.number or '':>3} {c.name or '—':26} {c.rating or '':>4}"
+                  f"  ({c.x:.0f}, {c.y:.0f}) from {c.t}s")
+    for s in det.slots:
+        print(f"slot {s.slot}: {s.instruction}" + (f" -> {s.player}" if s.player else ""))
+    for c in det.changes:
+        print(f"change at {c.t:.0f}s: team {c.team} {c.what} -> {c.value}")
+
+
 def render(args: argparse.Namespace) -> None:
     """Tracks drawn over the radar: slot number, filled when seen, hollow when filled in."""
     p = _paths(args.id)
@@ -171,6 +220,16 @@ def main(argv: list[str] | None = None) -> None:
     b.add_argument("--refresh-lineups", action="store_true", help="read them again")
     b.add_argument("--media", default="data/media", help="card and coach images go here")
     b.set_defaults(func=build)
+
+    lu = sub.add_parser("lineup", help="print what the lineup screens give (no report, no images)")
+    lu.add_argument("id")
+    lu.add_argument("--refresh", action="store_true", help="OCR the keyframes again (else the cache)")
+    lu.add_argument("--kickoff", type=float, help="seconds; default from the radar positions")
+    lu.add_argument("--frames", action="store_true", help="one line per OCR'd keyframe")
+    lu.add_argument("--at", type=float, help="the cards read on the keyframe at this second")
+    lu.add_argument("--fixture", help="write the OCR boxes of --times to this JSON (test fixture)")
+    lu.add_argument("--times", default="", help="comma-separated keyframe seconds for --fixture")
+    lu.set_defaults(func=lineups)
 
     r = sub.add_parser("render", help="debug video of the tracks over the radar")
     r.add_argument("id")

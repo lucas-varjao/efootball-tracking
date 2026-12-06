@@ -15,8 +15,18 @@ import pytest
 from efootball_tracking import lineup
 from efootball_tracking.gamestats import Box
 
-FIXTURE = Path(__file__).parent / "fixtures" / "lineup-bar-online.json"
-FRAMES = {f["t"]: [Box(*b) for b in f["boxes"]] for f in json.loads(FIXTURE.read_text())}
+FIXTURES = Path(__file__).parent / "fixtures"
+
+
+def _load(name: str) -> dict[float, list[Box]]:
+    return {f["t"]: [Box(*b) for b in f["boxes"]] for f in json.loads((FIXTURES / name).read_text())}
+
+
+FRAMES = _load("lineup-bar-online.json")
+# AVI x UDI (offline, AI vs AI), written with `efb-match lineup <id> --fixture`: own
+# lineup with a club badge ("SPFC") and popups over the cards (6, 11, 14, 41.25 s),
+# Titulares (37.25), the defence tab (40.25), the opponent (47.25), own again (52.25).
+AVI = _load("lineup-avi-udi.json")
 
 
 def test_opponent_lineup():
@@ -75,6 +85,33 @@ def test_detect_reports_changes_after_kickoff():
     det = lineup.detect(list(FRAMES.items()), kickoff=56.0)
     assert det.teams["a"].style == "Posse de bola"
     assert [(c.t, c.team, c.what, c.value) for c in det.changes] == [(57.0, "a", "style", "Contra-ataque rápido")]
+
+
+def test_badges_and_popups_are_not_cards():
+    s = lineup.parse_screen(AVI[6.0], 6.0)
+    assert (s.team, s.tab) == ("a", "attack")
+    names = {c.name for c in s.cards}
+    assert "SPFC" not in names and "Informações básicas" not in names
+    # A popup that does read as a name plate is a card of one frame: it loses the vote.
+    assert "MAME IP" in {c.name for c in lineup.parse_screen(AVI[14.0], 14.0).cards}
+
+
+def test_detect_avi_full_lineups():
+    det = lineup.detect(list(AVI.items()), kickoff=60.0)
+    a, b = det.teams["a"], det.teams["b"]
+    assert (a.tab, a.style, a.formations) == ("attack", "Posse de bola", {"attack": "4-2-1-3"})
+    names = [c.name for c in a.cards]
+    assert len(names) == 11 and not {"MAME IP", "Condição", "Formação ofensiva", "SPFC"} & set(names)
+    # The goalkeeper's GO label is read on few frames; it still wins its card.
+    assert (a.cards[0].position, a.cards[0].name) == ("GO", "Iker Casillas")
+    # "Paol" and "Maldini" plates of one card join; the Titulares list gives the full name.
+    assert {"Paolo Maldini", "Alessandro Nesta", "Fabio Cannavaro"} <= set(names)
+    numbers = {c.name: c.number for c in a.cards}
+    assert numbers["Paolo Maldini"] == 2 and numbers["Lionel Messi"] == 22
+    assert numbers["Iker Casillas"] is None           # OCR misses his number on the Titulares list
+    assert (b.coach, b.style, b.formations, len(b.cards)) == ("Paolo Zanetti", "Por fora", {"": "3-1-4-2"}, 11)
+    assert (b.cards[0].position, b.cards[0].name) == ("GO", "Maduka Okoye")
+    assert det.slots == [] and det.changes == []
 
 
 def test_match_roles_by_shape():
