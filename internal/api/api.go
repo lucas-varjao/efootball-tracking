@@ -19,12 +19,14 @@ type Server struct {
 	app   *app.App
 	web   fs.FS
 	media fs.FS
+	proc  Processor
 }
 
 // New serves the report store s, the app database a, the built Svelte app web
-// and the card and coach images in media (paths as stored in the report).
-func New(s *store.Store, a *app.App, web, media fs.FS) *Server {
-	return &Server{store: s, app: a, web: web, media: media}
+// and the card and coach images in media (paths as stored in the report). proc
+// queues reprocessing; nil turns it off.
+func New(s *store.Store, a *app.App, web, media fs.FS, proc Processor) *Server {
+	return &Server{store: s, app: a, web: web, media: media, proc: proc}
 }
 
 func (s *Server) Handler() http.Handler {
@@ -34,6 +36,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/matches/{id}/heatmaps", s.heatmaps)
 	mux.HandleFunc("GET /api/matches/{id}/sheet", s.getSheet)
 	mux.HandleFunc("PUT /api/matches/{id}/sheet", s.putSheet)
+	mux.HandleFunc("POST /api/matches/{id}/process", s.process)
+	mux.HandleFunc("GET /api/matches/{id}/corrections", s.getCorrections)
+	mux.HandleFunc("PUT /api/matches/{id}/corrections", s.putCorrections)
+	mux.HandleFunc("GET /api/jobs", s.jobs)
 	mux.HandleFunc("GET /api/catalog", s.catalog)
 	mux.HandleFunc("PUT /api/catalog/{kind}/{key}", s.putItem)
 	mux.HandleFunc("DELETE /api/catalog/{kind}/{key}", s.deleteItem)

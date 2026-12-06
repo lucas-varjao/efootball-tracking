@@ -41,14 +41,27 @@ Então tudo sai do vídeo da partida, gravado com o OBS e processado depois:
 - [ ] Análise por instrução (ex.: mapa de calor de quem recebeu "Defensivo")
 - [ ] Relógio e placar do HUD; descarte de replays e cortes de câmera
 - [ ] Eventos e rede de passes
+- [x] Processamento automático: pasta de entrada, fila e correções no app;
+      deploy no cluster (ef.lvarjao.dev)
 - [ ] Comparação entre partidas
 
 ## Relatório da partida
 
+Copie a gravação para a pasta de entrada (`/mnt/hdd/efootball/entrada` no
+cluster, `data/inbox` com `make serve`). Quando a cópia termina, o dashboard põe a
+gravação na fila e, em uns 8 minutos, a partida aparece analisada em
+https://ef.lvarjao.dev. Os times, as siglas, o lado em que você jogou e as
+cores do radar saem da própria gravação; o que não deu para ler aparece como
+aviso na partida, e "Corrigir times, lado ou adversário" reprocessa com as
+correções. A página Processamento mostra a fila, a etapa de cada gravação e a
+saída de cada processamento, e permite reprocessar.
+
+À mão, na devbox:
+
 ```sh
-uv run efb-radar extract data/raw/<id>.mp4 -o data/positions/<id>.parquet  # ~6 min por partida
-uv run efb-match build <id>      # tracking, análise e gravação em data/efb.sqlite (~10 s)
-make serve                       # dashboard em http://127.0.0.1:8765
+make serve                       # dashboard + fila em http://127.0.0.1:8765, entrada em data/inbox
+uv run efb-match process <id>    # o que a fila roda: radar (~6 min) e relatório
+uv run efb-match build <id>      # refaz o relatório a partir do radar já extraído (~1 min)
 ```
 
 O dashboard mostra a posse por tempo, a formação média (com e sem a bola,
@@ -120,10 +133,10 @@ Na primeira abertura o OBS pede a tela a compartilhar: escolha o DP-1.
 
 No HUD do jogo, deixe o radar ligado (fica na parte de baixo da tela).
 
-Cada gravação entra em `recordings.toml`: times, cores no radar, quem jogou e
-o que ela tem (escanteio, partida completa...). No devbox o arquivo vira
-`data/raw/<id>.mp4`, com `<id>` = data e hora do nome do OBS
-(`2026-12-05_15-26-09`).
+Depois da partida, copie a gravação para a pasta de entrada (veja "Relatório
+da partida"). O app a guarda como `raw/<id>.mp4`, com `<id>` = data e hora do
+nome do OBS (`2026-12-05_15-26-09`). As primeiras gravações têm os times
+escritos à mão em `recordings.toml`; as novas não precisam.
 
 ## Extração do radar
 

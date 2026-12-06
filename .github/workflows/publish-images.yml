@@ -1,0 +1,90 @@
+# Publica a imagem no Docker Hub depois que os testes passam.
+#
+# 1. Roda quando algo relevante entra em `main`, ou quando você dispara na mão
+# 2. Testa o pipeline (ruff, pytest) e o dashboard (gofmt, go vet, go test)
+# 3. Só então autentica no Docker Hub e publica a imagem (o build da imagem roda
+#    o svelte-check do frontend)
+#
+# Secrets necessários (Settings → Secrets and variables → Actions):
+#   DOCKERHUB_USERNAME  usuário do Docker Hub (lucasvarjao)
+#   DOCKERHUB_TOKEN     Access Token do Docker Hub, não a senha da conta
+
+name: Publish Docker image
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - VERSION
+      - Dockerfile
+      - .dockerignore
+      - cmd/**
+      - internal/**
+      - web/**
+      - src/**
+      - pyproject.toml
+      - uv.lock
+      - go.mod
+      - go.sum
+      - recordings.toml
+      - project.env
+      - scripts/build-images.sh
+      - .github/workflows/publish-images.yml
+  workflow_dispatch:
+
+# Sem cancelar: um push interrompido deixaria :VERSION e :latest divergentes.
+concurrency:
+  group: publish-images-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    name: Tests
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+
+      - name: Set up Go
+        uses: actions/setup-go@v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          version: 0.13.13
+
+      - name: Lint and test
+        run: make check
+
+  publish:
+    name: Build and push
+    needs: [test]
+    # workflow_dispatch roda em qualquer branch; só main publica.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4.4.1
+
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v4.6.0
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Build and push image
+        env:
+          CONTAINER_CLI: docker
+          PUSH_IMAGES: 'true'
+        run: ./scripts/build-images.sh

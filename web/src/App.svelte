@@ -14,20 +14,41 @@
   import GameStats from './lib/GameStats.svelte';
   import HeatmapPitch from './lib/HeatmapPitch.svelte';
   import LineupsCard from './lib/LineupsCard.svelte';
+  import MatchData from './lib/MatchData.svelte';
   import MatchSheet from './lib/MatchSheet.svelte';
+  import QueuePage from './lib/QueuePage.svelte';
+  import { Queue } from './lib/queue.svelte';
   import PhaseTable from './lib/PhaseTable.svelte';
   import PossessionBar from './lib/PossessionBar.svelte';
   import Quality from './lib/Quality.svelte';
   import Timeline from './lib/Timeline.svelte';
   import { HALF_LABEL, METRIC_LABEL, PHASE_LABEL, teamColour, type MetricKey } from './lib/format';
 
-  const matches = listMatches();
+  // The list is replaced in place when a processing ends, so an open page keeps its state.
+  let list = $state<MatchSummary[] | null>(null);
+  let listError = $state('');
+  const loadMatches = () =>
+    listMatches().then(
+      (l) => ((list = l), (listError = '')),
+      (e) => (listError = e.message),
+    );
+  loadMatches();
+  // A match reprocessed while open: its report reloads only when asked (the sheet may have unsaved edits).
+  let reprocessed = $state(new Set<string>());
+  let rev = $state(0);
+  const queue = new Queue((ids) => {
+    loadMatches();
+    reprocessed = new Set([...reprocessed, ...ids]);
+  });
+  $effect(() => queue.start());
+  let correcting = $state(false);
 
-  // Routes: #/<id> (analysis), #/<id>/ficha (match sheet), #/catalogo.
-  type View = 'report' | 'sheet' | 'catalog';
+  // Routes: #/<id> (analysis), #/<id>/ficha (match sheet), #/catalogo, #/fila (processing).
+  type View = 'report' | 'sheet' | 'catalog' | 'queue';
   function parseHash(): { view: View; id: string } {
     const h = decodeURIComponent(location.hash.replace(/^#\/?/, ''));
     if (h === 'catalogo') return { view: 'catalog', id: '' };
+    if (h === 'fila') return { view: 'queue', id: '' };
     const [id = '', sub] = h.split('/');
     return { view: sub === 'ficha' ? 'sheet' : 'report', id };
   }
@@ -43,8 +64,14 @@
     return list.some((m) => m.id === route.id) ? route.id : (list[0]?.id ?? '');
   }
   function go(id: string, view: View) {
+    if (id !== route.id) correcting = false;
     route = { id, view };
-    location.hash = view === 'catalog' ? '#/catalogo' : `#/${encodeURIComponent(id)}${view === 'sheet' ? '/ficha' : ''}`;
+    location.hash = `#/${encodeURIComponent(id)}${view === 'sheet' ? '/ficha' : ''}`;
+  }
+  function reload(id: string) {
+    reprocessed.delete(id);
+    reprocessed = new Set(reprocessed);
+    rev++;
   }
   // Player of each report role, from the lineup screen.
   function players(rep: Report) {
@@ -65,16 +92,29 @@
   const metrics: (MetricKey | 'possession')[] = ['line_height', 'length', 'width', 'area', 'possession'];
 </script>
 
-<svelte:window onhashchange={() => (route = parseHash())} />
+<svelte:window
+  onhashchange={() => {
+    const next = parseHash();
+    if (next.id !== route.id) correcting = false;
+    route = next;
+  }}
+/>
 
 <main>
-  {#await matches}
-    <p class="muted">Carregando partidas…</p>
-  {:then list}
+  {#if list === null}
+    <p class="muted">{listError ? `Erro ao carregar as partidas: ${listError}` : 'Carregando partidas…'}</p>
+  {:else}
     {@const id = choose(list)}
+    {@const job = queue.job(id)}
     <header>
       <h1>Relatório tático</h1>
-      {#if list.length && route.view !== 'catalog'}
+      <nav class="top">
+        <a href="#/{encodeURIComponent(id)}" aria-current={route.view === 'report' || route.view === 'sheet' ? 'page' : undefined}>Partidas</a>
+        <a href="#/fila" aria-current={route.view === 'queue' ? 'page' : undefined}>
+          Processamento{#if queue.active}<span class="count num">{queue.active}</span>{/if}
+        </a>
+      </nav>
+      {#if list.length && (route.view === 'report' || route.view === 'sheet')}
         <label>
           <span class="muted">Partida</span>
           <select value={id} onchange={(e) => go(e.currentTarget.value, route.view)}>
@@ -87,14 +127,39 @@
     </header>
     {#if route.view === 'catalog'}
       <CatalogPage />
+    {:else if route.view === 'queue'}
+      <QueuePage {queue} matches={list} />
     {:else if !list.length}
-      <p class="muted">Nenhuma partida processada. Rode <code>uv run efb-match build &lt;id&gt;</code>.</p>
+      <p class="muted">
+        Nenhuma partida processada. Copie uma gravação para a pasta de entrada e acompanhe em
+        <a href="#/fila">Processamento</a>.
+      </p>
     {:else}
-      {#key id}
+      {#if reprocessed.has(id)}
+        <p class="banner">
+          Esta partida foi reprocessada.
+          <button class="btn" onclick={() => reload(id)}>Recarregar o relatório</button>
+        </p>
+      {/if}
+      {#key `${id}:${rev}`}
         {#await getReport(id)}
           <p class="muted">Carregando relatório…</p>
         {:then rep}
           {@const teamName = (k: TeamKey) => rep.teams.find((t) => t.team === k)!}
+          {#if job && (job.notes.length || job.state === 'queued' || job.state === 'running')}
+            <section class="card notes">
+              {#if job.state === 'queued' || job.state === 'running'}
+                <p>Esta partida está na fila de processamento. <a href="#/fila">Acompanhar</a></p>
+              {/if}
+              {#if job.notes.length}
+                <p>Ao processar, alguns dados não foram lidos da gravação e foram presumidos:</p>
+                <ul>
+                  {#each job.notes as n, i (i)}<li>{n}</li>{/each}
+                </ul>
+                <button class="btn" onclick={() => (correcting = true)}>Corrigir dados da partida</button>
+              {/if}
+            </section>
+          {/if}
           <section class="teams card">
             <div class="names">
               {#each rep.teams as t (t.team)}
@@ -112,6 +177,14 @@
             {/if}
             <h3 class="muted small">Posse de bola</h3>
             <PossessionBar rows={rep.possession} teams={rep.teams} game={rep.game} />
+            {#if correcting}
+              <div class="correct">
+                <h3>Dados da partida</h3>
+                <MatchData {id} teams={rep.teams} onqueued={(j) => queue.put(j)} />
+              </div>
+            {:else}
+              <button class="link fix" onclick={() => (correcting = true)}>Corrigir times, lado ou adversário</button>
+            {/if}
           </section>
 
           <nav class="seg tabs" aria-label="Seções da partida">
@@ -252,9 +325,7 @@
         {/await}
       {/key}
     {/if}
-  {:catch err}
-    <p class="muted">Erro ao carregar as partidas: {err.message}</p>
-  {/await}
+  {/if}
 </main>
 
 <style>
@@ -331,6 +402,62 @@
   }
   .tabs {
     justify-self: start;
+  }
+  nav.top {
+    display: flex;
+    gap: 16px;
+    margin-right: auto;
+  }
+  nav.top a {
+    color: var(--text-secondary);
+    text-decoration: none;
+    padding: 4px 0;
+    border-bottom: 2px solid transparent;
+  }
+  nav.top a[aria-current='page'] {
+    color: var(--text-primary);
+    border-color: var(--team-a);
+  }
+  .count {
+    margin-left: 6px;
+    background: var(--team-a);
+    color: #fff;
+    border-radius: 999px;
+    padding: 0 7px;
+    font-size: 12px;
+  }
+  .banner,
+  .notes {
+    border-color: #6b5a2a;
+  }
+  .banner {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    margin: 0;
+  }
+  .notes p {
+    margin: 0 0 6px;
+  }
+  .notes ul {
+    margin: 0 0 10px;
+    color: #f0c674;
+  }
+  .link.fix {
+    margin-top: 12px;
+  }
+  .correct {
+    margin-top: 14px;
+    border-top: 1px solid var(--border);
+    padding-top: 12px;
+    display: grid;
+    gap: 10px;
+  }
+  .correct h3 {
+    font-size: 14px;
+  }
+  main a {
+    color: var(--team-a);
   }
   .tabs button {
     padding: 8px 18px;

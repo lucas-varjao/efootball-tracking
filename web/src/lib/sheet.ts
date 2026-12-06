@@ -1,5 +1,7 @@
 // Catalogue and match sheet: the read-write part of the API (internal/app in Go).
 
+import { call } from './api';
+
 export type Kind = 'team_style' | 'player_style' | 'position' | 'instruction';
 
 export interface Item {
@@ -98,15 +100,6 @@ export const SLOT_LABEL: Record<SlotKey, string> = {
   defence2: 'Defesa 2',
 };
 
-async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const res = await fetch(path, {
-    method,
-    headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  if (!res.ok) throw new Error((await res.text()).trim() || `${res.status}`);
-  return (res.status === 204 ? undefined : await res.json()) as T;
-}
 
 const itemPath = (kind: Kind, key: string) => `/api/catalog/${kind}/${encodeURIComponent(key)}`;
 const sheetPath = (id: string) => `/api/matches/${encodeURIComponent(id)}/sheet`;

@@ -38,7 +38,13 @@ def test_parse_half_time_screen():
     assert s.value(gs.POSSESSION) == (51.0, 49.0)
     assert s.stats == [("Posse de bola", 51, 49), ("Chutes", 6, 0), ("Passes", 69, 75),
                        ("Passes certos", 61, 62), ("Defesas", 0, 1)]
+    assert s.teams == ["Avispa Fukuoka", "Udinese Calcio"]     # the glued name is split again
     assert s.coaches == ["Arsène Wenger", "Paolo Zanetti"]
+
+
+def test_spaced_team_names():
+    assert [gs.spaced(n) for n in ("FCBarcelona", "AvispaFukuoka", "FC Barcelona", "Udinese Calcio", "AC Milan")] == [
+        "FC Barcelona", "Avispa Fukuoka", "FC Barcelona", "Udinese Calcio", "AC Milan"]
 
 
 def test_parse_rejects_other_screens():
