@@ -157,3 +157,91 @@ CREATE TABLE IF NOT EXISTS lineup_changes (
     value    TEXT NOT NULL,
     PRIMARY KEY (match_id, t_s, team, what)
 ) STRICT;
+
+-- Version 4: game clock and score from the HUD (hud.py), dead ball and transitions
+-- (states.py), possession sequences and ball events (events.py), extra team
+-- metrics (tactics.py, events.py) and the tracks at 10 Hz for the replay.
+-- Dead-ball time (from a stoppage to the restart) is left out of every
+-- aggregate: phases, roles, windows and team_metrics count open play only.
+
+-- HUD reads kept after cleaning (clock never runs back inside a half, scores
+-- never drop). Game time between reads is interpolated by whoever needs it.
+CREATE TABLE IF NOT EXISTS clock (
+    match_id   TEXT NOT NULL REFERENCES matches (id) ON DELETE CASCADE,
+    t_s        REAL NOT NULL,            -- recording time of the keyframe
+    game_s     REAL NOT NULL,            -- game clock on the HUD in seconds ("45:00" = 2700)
+    home_goals INTEGER NOT NULL,
+    away_goals INTEGER NOT NULL,
+    PRIMARY KEY (match_id, t_s)
+) STRICT;
+
+-- A possession sequence: one team in control of the ball in open play, from
+-- winning it (or a restart) to losing it (or the ball going dead).
+-- Positions are normalized for `team` (it attacks toward x = 105).
+CREATE TABLE IF NOT EXISTS sequences (
+    match_id  TEXT NOT NULL REFERENCES matches (id) ON DELETE CASCADE,
+    seq       INTEGER NOT NULL,          -- 0.. in time order
+    team      TEXT NOT NULL CHECK (team IN ('a', 'b')),
+    half      INTEGER NOT NULL CHECK (half IN (1, 2)),
+    t_start   REAL NOT NULL,
+    t_end     REAL NOT NULL,
+    start_how TEXT NOT NULL CHECK (start_how IN ('recovery', 'restart', 'unknown')),
+    end_how   TEXT NOT NULL CHECK (end_how IN ('loss', 'dead_ball', 'radar_gap')),
+    start_x   REAL NOT NULL,
+    start_y   REAL NOT NULL,
+    end_x     REAL NOT NULL,
+    end_y     REAL NOT NULL,
+    max_x     REAL NOT NULL,             -- furthest the ball got toward the opponent's goal
+    passes    INTEGER NOT NULL,          -- completed passes
+    PRIMARY KEY (match_id, seq)
+) STRICT;
+
+-- Ball events, in time order. Positions normalized for `team`; role/to_role are
+-- report roles (1 = goalkeeper), NULL when unknown. Goals come from the HUD and
+-- have no position.
+CREATE TABLE IF NOT EXISTS events (
+    match_id TEXT NOT NULL REFERENCES matches (id) ON DELETE CASCADE,
+    idx      INTEGER NOT NULL,           -- 0.. in time order
+    t_s      REAL NOT NULL,
+    half     INTEGER NOT NULL CHECK (half IN (1, 2)),
+    seq      INTEGER,                    -- sequences.seq it belongs to
+    team     TEXT NOT NULL CHECK (team IN ('a', 'b')),
+    type     TEXT NOT NULL CHECK (type IN ('pass', 'pass_lost', 'loss', 'recovery',
+                                           'final_third_entry', 'box_entry', 'goal')),
+    role     INTEGER CHECK (role BETWEEN 1 AND 11),
+    to_role  INTEGER CHECK (to_role BETWEEN 1 AND 11),   -- receiver of a pass
+    x        REAL,
+    y        REAL,
+    end_x    REAL,                       -- where a pass was received / intercepted
+    end_y    REAL,
+    PRIMARY KEY (match_id, idx)
+) STRICT;
+
+-- Extra team metrics (names in tactics.METRICS and events.METRICS). phase:
+-- 'all', 'in', 'out', 'trans_in' (just won the ball), 'trans_out' (just lost it).
+CREATE TABLE IF NOT EXISTS team_metrics (
+    match_id TEXT NOT NULL,
+    team     TEXT NOT NULL,
+    half     INTEGER NOT NULL CHECK (half IN (0, 1, 2)),
+    phase    TEXT NOT NULL CHECK (phase IN ('all', 'in', 'out', 'trans_in', 'trans_out')),
+    metric   TEXT NOT NULL,
+    value    REAL NOT NULL,
+    PRIMARY KEY (match_id, team, half, phase, metric),
+    FOREIGN KEY (match_id, team) REFERENCES teams (match_id, team) ON DELETE CASCADE
+) STRICT;
+
+-- Tracks at 10 Hz, only frames with all 22 players. Coordinates are in team
+-- "a"'s frame in both halves ("a" attacks toward x = 105, "b" toward 0).
+-- players: 44 little-endian int16, decimetres: team "a" roles 1..11 as (x, y),
+-- then team "b" roles 1..11.
+CREATE TABLE IF NOT EXISTS frames (
+    match_id   TEXT NOT NULL REFERENCES matches (id) ON DELETE CASCADE,
+    t_s        REAL NOT NULL,
+    half       INTEGER NOT NULL CHECK (half IN (1, 2)),
+    possession TEXT NOT NULL CHECK (possession IN ('a', 'b', '')),
+    dead       INTEGER NOT NULL CHECK (dead IN (0, 1)),
+    ball_x     REAL,
+    ball_y     REAL,
+    players    BLOB NOT NULL CHECK (length(players) = 88),
+    PRIMARY KEY (match_id, t_s)
+) STRICT, WITHOUT ROWID;

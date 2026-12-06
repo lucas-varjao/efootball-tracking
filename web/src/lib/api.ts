@@ -96,7 +96,86 @@ export interface Report {
   quality: Record<string, number>;
   game: GameScreen[];
   lineups: Lineups;
+  /** HUD reads (cleaned), time order; [] when the HUD was not read. */
+  clock: ClockRead[];
+  sequences: Sequence[];
+  events: MatchEvent[];
+  team_metrics: TeamMetric[];
 }
+
+/** One HUD read: game clock (seconds, "45:00" = 2700) and score at a recording time. */
+export interface ClockRead {
+  t_s: number;
+  game_s: number;
+  home_goals: number;
+  away_goals: number;
+}
+
+/** Extra metrics phases: open play only, as every aggregate. */
+export type MetricPhase = Phase | 'trans_in' | 'trans_out';
+
+/** Names in src/efootball_tracking/tactics.py and events.py (METRICS). */
+export interface TeamMetric {
+  team: TeamKey;
+  half: Half;
+  phase: MetricPhase;
+  metric: string;
+  value: number;
+}
+
+/** A possession sequence; positions normalized for `team` (attacks toward x = 105). */
+export interface Sequence {
+  seq: number;
+  team: TeamKey;
+  half: 1 | 2;
+  t_start: number;
+  t_end: number;
+  start_how: 'recovery' | 'restart' | 'unknown';
+  end_how: 'loss' | 'dead_ball' | 'radar_gap';
+  start_x: number;
+  start_y: number;
+  end_x: number;
+  end_y: number;
+  max_x: number;
+  passes: number;
+}
+
+export type EventType = 'pass' | 'pass_lost' | 'loss' | 'recovery' | 'final_third_entry' | 'box_entry' | 'goal';
+
+/** A ball event; positions normalized for `team`, null when unknown (goals have none). */
+export interface MatchEvent {
+  idx: number;
+  t_s: number;
+  half: 1 | 2;
+  seq: number | null;
+  team: TeamKey;
+  type: EventType;
+  role: number | null;
+  to_role: number | null;
+  x: number | null;
+  y: number | null;
+  end_x: number | null;
+  end_y: number | null;
+}
+
+/** Tracks at 10 Hz in team "a"'s frame ("a" attacks toward x = 105 in both halves). */
+export interface Frame {
+  t_s: number;
+  half: 1 | 2;
+  possession: TeamKey | '';
+  dead: boolean;
+  ball: [number, number] | null;
+  /** Team "a" roles 1..11, then team "b" roles 1..11, as [x, y] in metres. */
+  players: [number, number][];
+}
+
+/** GET /api/matches/{id}/frames?from=&to= (seconds of the recording, at most MAX_FRAMES_SPAN_S apart). */
+export interface Frames {
+  hz: number;
+  frames: Frame[];
+}
+
+export const MAX_FRAMES_SPAN_S = 120;
 
 /** A player card of a lineup screen, read by OCR. x/y place it on the lineup
  *  pitch (0..1, y = 0 at the team's own goal line); role is the report role it matched. */
@@ -195,6 +274,8 @@ export const putCorrections = (id: string, c: Corrections) => call<Corrections>(
 
 export const listMatches = () => get<MatchSummary[]>('/api/matches');
 export const getReport = (id: string) => get<Report>(`/api/matches/${encodeURIComponent(id)}`);
+export const getFrames = (id: string, from: number, to: number) =>
+  get<Frames>(`${matchPath(id, 'frames')}?from=${from}&to=${to}`);
 export const getHeatmaps = (id: string, team: TeamKey, half: Half, phase: Phase) =>
   get<Heatmap[]>(
     `/api/matches/${encodeURIComponent(id)}/heatmaps?team=${team}&half=${half}&phase=${phase}`,

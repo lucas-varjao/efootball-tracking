@@ -15,7 +15,7 @@ import (
 )
 
 // SchemaVersion is the PRAGMA user_version this code reads (store.SCHEMA_VERSION in Python).
-const SchemaVersion = 3
+const SchemaVersion = 4
 
 // ErrNotFound is returned for an unknown match id.
 var ErrNotFound = errors.New("match not found")

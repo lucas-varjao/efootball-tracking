@@ -19,7 +19,7 @@ from .recordings import Recording
 from .report import Report
 
 DB = Path("data/efb.sqlite")
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 SCHEMA = (Path(__file__).parent / "schema.sql").read_text()
 
