@@ -11,6 +11,8 @@ See `README.md` (Portuguese) for the approach and roadmap.
 - Recordings and derived data (`*.mp4`, `data/`) are never committed.
 - Capture happens on `cachyos` (where the game runs, monitor DP-1, 1920x1080).
   Processing, builds and tests run on `devbox`.
+- Every recording is listed in `recordings.toml` (teams, radar colours, who
+  played, what it contains). Add an entry when a new recording comes in.
 
 ## Layout
 
@@ -18,3 +20,183 @@ See `README.md` (Portuguese) for the approach and roadmap.
   recording; `obs/install.sh` installs them into `~/.config/obs-studio` and
   activates them. Change OBS settings here, then reinstall with `--force`
   (OBS must be closed).
+- `src/efootball_tracking/`: Python pipeline (uv project, `uv run efb-radar`).
+  - `video.py`: frames through ffmpeg, cropped at decode time.
+  - `radar.py`: radar geometry (1920x1080), radar-on-screen test, dot
+    detection, markers (ball, selection ring), pixel-to-metre mapping.
+  - `palette.py`: team colours of one recording, learned from its own radar
+    and cached in `data/palettes/<id>.json`.
+  - `assets/radar_lines.png`: the radar's pitch drawing (from the median of
+    many frames), used to tell whether the radar is on screen.
+  - `cli.py`: `efb-radar extract` (Parquet of every dot per frame, optional
+    debug video), `snap` (one frame to PNG), `calibrate` (relearn colours).
+  - `groundtruth.py`, `gt_cli.py`: labels and evaluation (`efb-gt`).
+  - `track.py`: 11 slots per team per frame (Hungarian matching, gaps filled
+    by interpolation); restarts after each radar gap (replays, cut-scenes).
+  - `phases.py`: which goal each team defends (goalkeeper side), halves (the
+    side switch), possession (nearest player to the ball, with hysteresis).
+  - `formation.py`: roles per frame (Bialkowski-style), formation names.
+  - `metrics.py`: block metrics and heatmaps; `report.py` puts it together.
+  - `store.py` + `schema.sql`: the SQLite report store `data/efb.sqlite`
+    (STRICT tables; a match is replaced whole). `recordings.py` reads
+    `recordings.toml`.
+  - `gamestats.py`: the game's own half-time / full-time stats screens, found
+    among keyframes (yellow background) and read by OCR (RapidOCR, ONNX on
+    CPU, ~45 s per match, cached in `data/stats/<id>.json`). Score and the
+    game's possession, shots, passes... `efb-match build` stores them and
+    records `possession_error_half` / `possession_error_full` (estimate minus
+    game, points) in `quality`: the automatic check of the possession estimate.
+  - `lineup.py`: the pre-match screens by OCR (see "Lineup screens" below):
+    lineups of both teams, coaches, team style, formations, the Titulares list
+    (shirt numbers) and the four individual-instruction slots. Boxes cached in
+    `data/lineups/<id>.json`; card and coach crops written to
+    `data/media/<id>/`. `efb-match build` stores them (`--no-lineups`,
+    `--refresh-lineups`).
+  - `match_cli.py`: `efb-match build <id>` (positions -> tracks -> report in
+    SQLite) and `efb-match render <id>` (debug video of the tracks).
+- Dashboard: Go (`cmd/efb-dash`, `internal/store`, `internal/api`) serves the
+  report API read-only and the Svelte 5 app (`web/`, embedded from
+  `web/dist`). `make dash` builds both, `make serve` runs it on
+  `127.0.0.1:8765`, `make test` runs every test. The Go tests build their
+  database from `src/efootball_tracking/schema.sql`: change the schema there and
+  bump `SCHEMA_VERSION` (Python) and `SchemaVersion` (Go) together.
+  - `/media/` serves `data/media` (`-media`): card and coach crops.
+  - `internal/app`: the dashboard's own read-write database
+    `data/efb-app.sqlite` (`-app`), separate from the report store, which
+    stays Python-written and read-only for Go. It holds what Lucas types in:
+    the editable catalogue (team styles, player styles, positions,
+    individual instructions) and one match sheet ("ficha da partida") per
+    match. Migrations in `internal/app/migrations/`, tracked by
+    `user_version`. Sheets reference catalogue items by `key`, so renaming an
+    item in the app keeps old sheets valid; never change a key.
+  - The catalogue is seeded from `internal/app/catalog_seed.json` only when
+    empty; after that the app is the source (Konami adds styles: Lucas adds
+    them in `#/catalogo`). A new seed never reaches an existing database: an
+    untouched catalogue (compare it with the old seed first) is refreshed by
+    deleting its rows with the dashboard stopped.
+  - The seed is built by `tools/catalog/mkseed.py`. Names read on the game's
+    own screens win; then eFHUB (`tools/catalog/efhub.json`, written by
+    `tools/catalog/efhub.py`: the pt-BR names, descriptions and fitting
+    positions of every playing style, from efhub.com's translation
+    dictionary and JS tables); then `tools/catalog/research.json` (earlier
+    research with sources) for team styles and instructions.
+  - Since v6.0.0 a player has an attacking and a defensive playing style. A
+    player style's `group` is its list (`attack`, `defence`, `both`), and a
+    sheet player has `style` (attacking) and `def_style` (defensive).
+  - `GET /api/matches/{id}/sheet` returns the saved sheet, or one suggested
+    from the detected lineups (`saved: false`) until it is saved.
+  - Web routes: `#/<id>` (analysis), `#/<id>/ficha` (match sheet),
+    `#/catalogo`.
+- On devbox the repo is `~/dev/pessoal/efootball-tracking`; recordings go to
+  `data/raw/<id>.mp4`, outputs to `data/positions/`, `data/tracks/`,
+  `data/efb.sqlite` and `data/debug/`.
+
+## Pipeline per recording
+
+```sh
+uv run efb-radar extract data/raw/<id>.mp4 -o data/positions/<id>.parquet  # ~6 min for a 16 min match, parallel
+uv run efb-match build <id>                                                # ~10 s
+make serve                                                                 # http://127.0.0.1:8765
+```
+
+## Analysis notes
+
+- Positions in the report are normalized: each team attacks toward x = 105.
+  Team "b" is drawn mirrored so the two face each other.
+- The ball marker hides the dot of the player carrying the ball; the selection
+  ring gives team "a"'s carrier, `radar._carrier` reads team "b"'s through
+  the gap in the marker. Without it possession was badly biased toward "a".
+  Dark kits look like the panel there, so their carrier is missed. A dot 3-4 px
+  off the ball puts its light rim across the gap, which reads as a white kit:
+  the carrier is only read with no dot within 6 px and one colour all round.
+- Possession: the ball within 1.5 m of the selection ring is team "a"'s (the
+  game moves the ring to the carrier); otherwise the nearest player within
+  2 m. Error against the game's stats screens (estimate minus game, points,
+  1st half / match): AVI x UDI +1.4 / +3.0, BAR x BAR (online) -4.3 / -5.0.
+  `data/explore/possvariants.py` compares rule variants on both.
+- Out-of-possession formations match the lineup screen (AVI x UDI, both
+  teams; BAR x BAR shows Lucas's 4-2-1-3 as 4-1-2-3). In-possession names are
+  less stable: full-backs push up and the back line reads as three.
+- A match played by the game's AI counts as one of Lucas's: the radar and the
+  analysis do not change with who controls the team.
+- Labels use at most 4 outfield lines; `formation.LINE_PENALTY` was tuned with
+  `data/explore/lines.py`.
+
+## Lineup screens (`lineup.py`)
+
+- Candidates are keyframes whose yellow "Força coletiva" number or white
+  "Titulares" bar shows (checked at 384x216); only those are OCR'd.
+- Team "a" (own) is the screen with the "Pronto" button, team "b" the one with
+  "Fechar". The own screen has attack/defence tabs (lineup layout with and
+  without the ball); `layout` says which one the cards come from.
+- Settings at kickoff are the last ones read before kickoff (the first time
+  the radar stays on for >= 50 % of the next 10 s; menus can show the radar
+  briefly). Anything that changes later (style, formations, slot
+  instructions, tight-marking targets) goes to `lineup_changes` with its time:
+  Lucas often changes the style just before leaving the menu.
+- Cards come from position labels plus the name plate under them; a card whose
+  label was not read comes from its name plate alone. Reads are grouped per
+  card across frames, one card per name, and the 11 groups with the most
+  position labels win (popup texts and club badges have none).
+- Players' playing styles are not on these screens: they come from the match
+  sheet (the dashboard suggests them from earlier sheets).
+- Cards are matched to the report's roles (Hungarian on standardized shapes,
+  GO -> role 1) so the average-formation pitch can show faces and names.
+- `tests/test_lineup.py` runs on OCR boxes of BAR x BAR and AVI x UDI frames
+  (`tests/fixtures/`), so it needs no recording.
+- `uv run efb-match lineup <id>` prints the detection from the OCR cache in
+  seconds, without building the report: `--frames` gives one line per
+  keyframe, `--at <s>` the cards read on one keyframe, and
+  `--fixture <json> --times a,b,...` writes those keyframes as a test fixture
+  (the performance overlay along the top edge is dropped).
+
+## Radar detection notes
+
+- Dot colours come from the kits and change every match. Dots are found by
+  shape: each has a light rim (~165-200 grey at r 4-4.5 px) over a dark panel
+  (~65-80 at r >= 6), whatever its fill. The fill colour then picks the team
+  from the recording's palette (2 clusters). Team "a" is the one with the
+  selection ring; with no ring it is arbitrary.
+- The panel is translucent: the 3D scene (white pitch lines, players, banners)
+  shows through it and causes most false positives.
+- Fixed markers: ball (saturated yellow, S and V >= 220: gold kit dots stay
+  below) and the cyan selection ring (its centre is the controlled player even
+  when the ball hides his dot).
+- A dot under another one: its fill is read only from the part not covered.
+  Which of two overlapping dots is on top: the one whose rim shows inside the
+  other's disc. Ball marker and selection ring pixels are left out by colour
+  (the ball's ring is dashed, dots show through it).
+- Dots touching others lose rim and are accepted with a weaker rim only next
+  to another dot, with a clear mean rim step, and while their team has fewer
+  than 11. Corner takers stand outside the panel: dots are also searched
+  within 12 px of each corner flag.
+- What still fails (see the test baseline): 3D scene through the panel that
+  looks like a dot (name banners, a light shirt), team swaps inside piles, and
+  dots whose rim is almost all covered.
+- Missing dots are mostly occlusion; recovering them is tracking's job.
+
+## Ground truth (`groundtruth/radar/`, `efb-gt`)
+
+- One JSON per recording, committed; the recordings are not, so the test
+  (`uv run pytest`) skips files whose video is missing. Frame crops and review
+  images are cached in `data/groundtruth/<id>/`.
+- Every detector change is judged with `uv run efb-gt eval` (false positives,
+  visible dots missed, radar on/off, position error of unoccluded dots).
+  Occluded dots missed are reported but not failures. `tests/` keeps a
+  per-recording baseline: a change may not make any number worse; lower the
+  baseline when it improves.
+- Teams are "a"/"b" (the file's `teams` says which); evaluation picks the a/b
+  mapping that fits each recording.
+- Label rules: every dot with any part visible is listed at the centre of the
+  full disc; `occluded: true` when less than about half of its fill shows;
+  fully hidden dots only count in `hidden`, so each team adds up to 11. The
+  controlled player has a `selected` entry and a team entry at the ring
+  centre, never marked occluded (the ring keeps it visible).
+- New labels: `efb-gt sample` (pre-labels with the detector), review each frame
+  with `efb-gt render` / `efb-gt zoom` (neighbouring frames separate stacked
+  dots), write corrections in the `efb-gt apply` format, then `efb-gt check`.
+  For a pile of dots, `efb-gt track <id> <frame> <x> <y>` runs the detector on
+  that region every 5 frames from -30 to +30 and draws what it finds: stacked
+  dots usually separate within a second.
+  Labels pre-filled by the detector bias the position error toward it.
+- Coordinates: pixel (x, y) has its centre at integer (x, y) of the crop.

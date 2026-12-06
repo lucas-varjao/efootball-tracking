@@ -1,0 +1,193 @@
+"""The game's own stats screens (half-time and full-time), read by OCR.
+
+They give the score and the game's possession, shots, passes... to check the
+radar estimates against. The recording has one keyframe per second (OBS
+profile), so only keyframes are decoded: candidates are those with some of
+the screen's yellow background, then OCR confirms them ("Posse de bola" and
+"Intervalo" / "Fim de jogo") and reads the table.
+
+The table is three columns: home value, stat name, away value. Rows are found
+from the OCR boxes, so the layout does not have to be pixel exact.
+"""
+
+import json
+import logging
+import re
+import subprocess
+import unicodedata
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+
+import cv2
+import numpy as np
+
+YELLOW_HSV = ((24, 150, 150), (36, 255, 255))
+MIN_YELLOW = 0.15           # stats screens ~0.21; gameplay < 0.05
+SCAN_SIZE = (192, 108)
+ROW_TOL = 22                # px (1080p): boxes this close in y are one row
+MOMENTS = {"intervalo": "half", "half time": "half", "fim de jogo": "full", "full time": "full"}
+POSSESSION = ("posse de bola", "possession")
+CACHE_DIR = Path("data/stats")
+
+
+@dataclass
+class Box:
+    x0: float
+    y0: float
+    x1: float
+    y1: float
+    text: str
+
+    @property
+    def cx(self) -> float:
+        return (self.x0 + self.x1) / 2
+
+    @property
+    def cy(self) -> float:
+        return (self.y0 + self.y1) / 2
+
+
+@dataclass
+class Screen:
+    moment: str                         # "half" or "full"
+    t: float                            # seconds of the recording
+    home_goals: int | None
+    away_goals: int | None
+    stats: list[tuple[str, float, float]] = field(default_factory=list)  # name, home, away
+    coaches: list[str] = field(default_factory=list)                     # [home, away] under the table
+
+    def value(self, names: tuple[str, ...]) -> tuple[float, float] | None:
+        for name, h, a in self.stats:
+            if _norm(name) in names:
+                return h, a
+        return None
+
+
+def _norm(s: str) -> str:
+    s = unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode()
+    return re.sub(r"\s+", " ", s).strip().lower()
+
+
+def _number(s: str) -> float | None:
+    m = re.fullmatch(r"\s*(\d{1,4})\s*%?\s*", s)
+    return float(m[1]) if m else None
+
+
+def parse(boxes: list[Box], t: float = 0.0) -> Screen | None:
+    """A stats screen from OCR boxes (full-frame pixels), None if it is not one."""
+    moment = next((MOMENTS[k] for b in boxes for k in MOMENTS if k in _norm(b.text)), None)
+    title = next((b for b in boxes if _norm(b.text) in POSSESSION), None)
+    if moment is None or title is None:
+        return None
+    mid = title.cx
+    numbers = [(b, v) for b in boxes if (v := _number(b.text)) is not None]
+    stats = []
+    last = title.cy
+    for label in sorted((b for b in boxes if _number(b.text) is None and abs(b.cx - mid) < 120
+                         and b.cy >= title.cy - ROW_TOL), key=lambda b: b.cy):
+        row = [(b, v) for b, v in numbers if abs(b.cy - label.cy) < ROW_TOL]
+        left = [(b, v) for b, v in row if b.cx < label.x0]
+        right = [(b, v) for b, v in row if b.cx > label.x1]
+        if left and right:
+            h = max(left, key=lambda bv: bv[0].cx)[1]       # the ones nearest the label
+            a = min(right, key=lambda bv: bv[0].cx)[1]
+            stats.append((label.text.strip(), h, a))
+            last = label.cy
+    # Score: the two numbers on the row of team names above the moment line.
+    marker = next(b for b in boxes if any(k in _norm(b.text) for k in MOMENTS))
+    above = [(b, v) for b, v in numbers
+             if 10 < marker.cy - b.cy < 100 and abs(b.cx - mid) < 200 and v < 30]
+    score = sorted(above, key=lambda bv: bv[0].cx)
+    home_goals, away_goals = (int(score[0][1]), int(score[-1][1])) if len(score) >= 2 else (None, None)
+    return Screen(moment, t, home_goals, away_goals, stats, _coaches(boxes, mid, last))
+
+
+def _coaches(boxes: list[Box], mid: float, last: float) -> list[str]:
+    """The coaches' names: the first row under the table with a name on each side of the middle."""
+    below = sorted((b for b in boxes if _number(b.text) is None and b.cy > last + ROW_TOL
+                    and abs(b.cx - mid) < 400), key=lambda b: b.cy)
+    for b in below:
+        row = [x for x in below if abs(x.cy - b.cy) < ROW_TOL]
+        left = [x for x in row if x.x1 <= mid + 10]
+        right = [x for x in row if x.x0 >= mid - 10]
+        if left and right:
+            return [max(left, key=lambda x: x.x1).text.strip(), min(right, key=lambda x: x.x0).text.strip()]
+    return []
+
+
+def keyframe_times(video: str) -> list[float]:
+    out = subprocess.run(
+        ["ffprobe", "-v", "error", "-skip_frame", "nokey", "-select_streams", "v:0",
+         "-show_entries", "frame=pts_time", "-of", "csv=p=0", video],
+        check=True, capture_output=True, text=True).stdout
+    return [float(t) for t in out.split()]
+
+
+def candidates(video: str) -> list[float]:
+    """Keyframe times whose share of the stats-screen yellow is at least MIN_YELLOW."""
+    times = keyframe_times(video)
+    w, h = SCAN_SIZE
+    proc = subprocess.Popen(["ffmpeg", "-v", "error", "-nostdin", "-skip_frame", "nokey", "-i", video,
+                             "-vf", f"scale={w}:{h}", "-fps_mode", "passthrough", "-f", "rawvideo",
+                             "-pix_fmt", "bgr24", "-"], stdout=subprocess.PIPE)
+    assert proc.stdout is not None
+    out = []
+    try:
+        for t in times:
+            buf = proc.stdout.read(w * h * 3)
+            if len(buf) < w * h * 3:
+                break
+            hsv = cv2.cvtColor(np.frombuffer(buf, np.uint8).reshape(h, w, 3), cv2.COLOR_BGR2HSV)
+            if (cv2.inRange(hsv, *map(np.array, YELLOW_HSV)) > 0).mean() >= MIN_YELLOW:
+                out.append(t)
+    finally:
+        proc.stdout.close()
+        proc.wait()
+    return out
+
+
+def _frame(video: str, t: float) -> np.ndarray:
+    buf = subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-ss", f"{t}", "-i", video,
+                          "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "bgr24", "-"],
+                         check=True, capture_output=True).stdout
+    return np.frombuffer(buf, np.uint8).reshape(1080, 1920, 3)
+
+
+class Reader:
+    """RapidOCR (ONNX, CPU), loaded once."""
+
+    def __init__(self) -> None:
+        from rapidocr import RapidOCR  # heavy import: only when screens are read
+
+        self._ocr = RapidOCR()
+        logging.getLogger("RapidOCR").setLevel(logging.WARNING)   # it sets INFO on construction
+
+    def boxes(self, img: np.ndarray) -> list[Box]:
+        r = self._ocr(img)
+        if r.boxes is None:
+            return []
+        return [Box(float(b[:, 0].min()), float(b[:, 1].min()), float(b[:, 0].max()),
+                    float(b[:, 1].max()), str(txt)) for b, txt in zip(r.boxes, r.txts, strict=True)]
+
+
+def find(video: str) -> list[Screen]:
+    """Every stats screen in the recording, one per moment (the most complete read)."""
+    reader = Reader()
+    best: dict[str, Screen] = {}
+    for t in candidates(video):
+        screen = parse(reader.boxes(_frame(video, t)), t)
+        if screen is not None and len(screen.stats) > len(best.get(screen.moment, Screen("", 0, None, None)).stats):
+            best[screen.moment] = screen
+    return sorted(best.values(), key=lambda s: s.t)
+
+
+def for_video(video: str, refresh: bool = False) -> list[Screen]:
+    """Cached in data/stats/<id>.json."""
+    path = CACHE_DIR / f"{Path(video).stem}.json"
+    if path.exists() and not refresh:
+        return [Screen(**{**s, "stats": [tuple(x) for x in s["stats"]]})
+                for s in json.loads(path.read_text())]
+    screens = find(video)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps([asdict(s) for s in screens], ensure_ascii=False, indent=1))
+    return screens

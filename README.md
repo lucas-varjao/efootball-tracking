@@ -12,21 +12,93 @@ Não existe API do jogo e mexer na memória do processo arrisca ban (anti-cheat)
 Então tudo sai do vídeo da partida, gravado com o OBS e processado depois:
 
 1. **Radar (minimapa do HUD):** os 22 jogadores vistos de cima, como pontos
-   coloridos. Segmentação por cor dá a posição de cada um em cada frame, sem
-   detector nem homografia. É a base das métricas táticas.
+   com as cores dos uniformes. Os pontos são achados pelo formato (disco com
+   borda clara) e o time pela cor, aprendida em cada partida. Dá a posição de
+   cada um em cada frame, sem homografia. É a base das métricas táticas.
 2. **HUD:** placar e relógio por OCR, para alinhar o vídeo ao tempo de jogo.
-3. **Telas do jogo:** escalação, formação e estatísticas pós-jogo por OCR.
+3. **Telas do jogo:** escalação (com as imagens das cartas e dos técnicos),
+   formação, instruções individuais e estatísticas por OCR.
 4. **Vídeo principal (depois):** bola e eventos (passes, desarmes, finalizações).
 
 ## Roadmap
 
 - [x] Gravação: perfil do OBS (`obs/`)
-- [ ] MVP: extrair o radar e obter as posições dos 22 por frame
-- [ ] Posição média e formação de cada time, com e sem bola
-- [ ] Métricas de bloco: altura da linha, largura, compactação, distância entre linhas
+- [x] Prova de conceito: detecção dos pontos do radar por frame (`efb-radar`)
+- [x] Gabarito revisado à mão (`groundtruth/`, `efb-gt`) e detector que
+      funciona com qualquer cor de uniforme
+- [ ] Detecção confiável em aglomerados (escanteios, bolas paradas)
+- [x] MVP: tracking com os 22 em todo frame (pontos encobertos interpolados)
+- [x] MVP: formação média de cada time, com e sem bola, por tempo
+- [x] MVP: métricas de bloco (altura da linha, comprimento, largura, área)
+- [x] MVP: posse de bola estimada e mapa de calor por função
+- [x] MVP: dashboard (Go + Svelte) com campinho 2D
+- [x] Escalações lidas das telas do jogo: técnicos, cartas (com imagem),
+      estilo do time, formações, números e instruções individuais
+- [x] Ficha da partida (jogadores, estilos, posições, marcação pressão,
+      instruções de ataque) e catálogo editável de estilos e instruções
+- [ ] Estilos de jogo dos jogadores lidos da tela de detalhes da carta
+- [ ] Ficha por tempo (mudanças no intervalo) e substituições
+- [ ] Análise por instrução (ex.: mapa de calor de quem recebeu "Defensivo")
 - [ ] Relógio e placar do HUD; descarte de replays e cortes de câmera
 - [ ] Eventos e rede de passes
-- [ ] Dashboard (Go + Svelte) com campinho 2D e comparação entre partidas
+- [ ] Comparação entre partidas
+
+## Relatório da partida
+
+```sh
+uv run efb-radar extract data/raw/<id>.mp4 -o data/positions/<id>.parquet  # ~6 min por partida
+uv run efb-match build <id>      # tracking, análise e gravação em data/efb.sqlite (~10 s)
+make serve                       # dashboard em http://127.0.0.1:8765
+```
+
+O dashboard mostra a posse por tempo, a formação média (com e sem a bola,
+por tempo), o mapa de calor de cada função, as métricas de bloco e a evolução
+delas ao longo da gravação, e a qualidade dos dados.
+
+`uv run efb-match render <id> --start 440 --duration 8 -o data/debug/x.mp4`
+desenha o tracking sobre o radar (círculo cheio: ponto visto; vazado: posição
+interpolada).
+
+O `build` também lê, por OCR, as telas de estatísticas do intervalo e do fim
+de jogo (placar, posse, chutes, passes...; ~45 s, guardado em
+`data/stats/`). O dashboard mostra essas estatísticas e a posse do jogo ao
+lado da estimada; o painel de qualidade traz a diferença.
+
+Erro da posse estimada contra a do jogo (1º tempo / partida): Avispa x
+Udinese +1,4 / +3,0 pontos; Barcelona x Barcelona (online) −4,3 / −5,0. As
+formações sem a bola batem com a tela de escalação.
+
+### Escalações
+
+O `build` também lê as telas de antes do jogo: a escalação dos dois times
+(cartas, nomes, posições), técnico, estilo de jogo do time, formação com e
+sem a bola, números da lista de titulares e os quatro slots de instrução
+individual (ataque 1/2, defesa 1/2), com o alvo da marcação pressão. Vale o
+que estava configurado no apito inicial; o que muda depois (por exemplo o
+estilo trocado no último segundo do menu) aparece como mudança, com o tempo.
+As imagens das cartas e dos técnicos ficam em `data/media/<id>/` e aparecem
+no dashboard, também como rostos na formação média.
+
+### Ficha da partida
+
+Na aba **Ficha da partida** de cada análise ficam as informações que o vídeo
+não dá ou que precisam de confirmação: jogadores usados com posição e os
+dois estilos de jogo (ofensivo e defensivo, como no jogo desde a v6), estilo
+do time e formação dos dois lados, e as instruções individuais (quem recebeu
+"Defensivo" nos slots de ataque, em quem foi a marcação pressão). Antes de
+salvar, a ficha vem preenchida com o que foi lido das telas; os estilos dos
+seus jogadores vêm das fichas anteriores.
+
+O **catálogo** (`#/catalogo`) guarda estilos de time, estilos de jogador,
+posições e instruções em pt-BR e pode ser editado no app quando a Konami
+lançar novos. Os estilos de jogador (nomes, descrições, posições e se são
+ofensivos ou defensivos) vêm do [eFHUB](https://efhub.com) (`uv run python
+tools/catalog/efhub.py` atualiza); o resto, de uma pesquisa com fontes
+(`tools/catalog/research.json`). Os nomes vistos nas telas do jogo têm
+prioridade. Os dados digitados ficam em `data/efb-app.sqlite`.
+
+`uv run efb-match lineup <id>` mostra o que foi lido das telas de escalação
+sem refazer o relatório (`--frames`, `--at <s>` para depurar).
 
 ## Gravação
 
@@ -47,3 +119,32 @@ obs/install.sh            # --force para sobrescrever
 Na primeira abertura o OBS pede a tela a compartilhar: escolha o DP-1.
 
 No HUD do jogo, deixe o radar ligado (fica na parte de baixo da tela).
+
+Cada gravação entra em `recordings.toml`: times, cores no radar, quem jogou e
+o que ela tem (escanteio, partida completa...). No devbox o arquivo vira
+`data/raw/<id>.mp4`, com `<id>` = data e hora do nome do OBS
+(`2026-12-05_15-26-09`).
+
+## Extração do radar
+
+Roda no devbox (Python via [uv](https://docs.astral.sh/uv/), ffmpeg com AV1):
+
+```sh
+uv run efb-radar extract data/raw/<id>.mp4 -o data/positions/<id>.parquet \
+    --debug-video data/debug/<id>-radar.mp4
+uv run efb-radar snap data/raw/<id>.mp4 --at 100 -o data/debug/quadro.png
+```
+
+Na primeira vez, as cores dos dois times são aprendidas da própria gravação
+(`data/palettes/<id>.json`). O time `a` é o do jogador que você controla.
+
+O Parquet tem uma linha por ponto por frame: `frame`, `t` (s), `kind`
+(`a`, `b`, `ball`, `selected`), posição no radar (`x_px`, `y_px`), no campo em
+metros (`x_m` 0–105 da esquerda para a direita da tela, `y_m` 0–68 de cima
+para baixo; aproximado, o radar não é desenhado em escala exata) e `score`
+(quanto da borda do ponto apareceu). Só entram os frames com o radar na tela.
+
+## Qualidade da detecção
+
+`uv run efb-gt eval` compara o detector com o gabarito revisado à mão;
+`uv run pytest` falha se algum número piorar.

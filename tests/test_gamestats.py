@@ -1,0 +1,68 @@
+"""Reading the game's stats screens.
+
+`parse` is checked on the OCR boxes of the AVI x UDI half-time screen (as
+RapidOCR returned them, 1080p pixels). The end-to-end test reads the screens
+from the recording itself (~45 s, skipped when the video is missing).
+"""
+
+from pathlib import Path
+
+import pytest
+
+from efootball_tracking import gamestats as gs
+
+# (x0, y0, x1, y1, text) from RapidOCR on the frame at 546 s.
+HALF_TIME = [
+    (4, 4, 763, 26, 'GPU 75% 49° 30% | VRAM 9.6 | FPS 60'),   # an overlay, ignored
+    (1799, 61, 1845, 97, '58'),                              # the screen's countdown
+    (504, 182, 829, 234, 'AvispaFukuoka'), (858, 179, 904, 234, '2'),
+    (1017, 181, 1058, 233, '0'), (1087, 181, 1390, 233, 'Udinese Calcio'),
+    (901, 249, 1018, 284, 'Intervalo'),
+    (685, 288, 755, 329, '51%'), (873, 289, 1045, 328, 'Posse de bola'), (1163, 288, 1237, 328, '49%'),
+    (703, 332, 736, 368, '6'), (913, 330, 1007, 369, 'Chutes'), (1184, 333, 1214, 367, '0'),
+    (696, 584, 743, 620, '69'), (914, 584, 1007, 622, 'Passes'), (1176, 583, 1223, 620, '75'),
+    (697, 625, 741, 663, '61'), (874, 626, 1044, 662, 'Passes certos'), (1176, 623, 1225, 664, '62'),
+    (707, 797, 733, 828, '0'), (907, 795, 1014, 830, 'Defesas'), (1189, 797, 1209, 827, '1'),
+    (754, 835, 948, 875, 'Arsène Wenger'), (973, 837, 1138, 871, 'Paolo Zanetti'),
+]
+
+
+def boxes(rows):
+    return [gs.Box(*r) for r in rows]
+
+
+def test_parse_half_time_screen():
+    s = gs.parse(boxes(HALF_TIME), t=546.0)
+    assert s is not None
+    assert (s.moment, s.home_goals, s.away_goals) == ("half", 2, 0)
+    assert s.value(gs.POSSESSION) == (51.0, 49.0)
+    assert s.stats == [("Posse de bola", 51, 49), ("Chutes", 6, 0), ("Passes", 69, 75),
+                       ("Passes certos", 61, 62), ("Defesas", 0, 1)]
+    assert s.coaches == ["Arsène Wenger", "Paolo Zanetti"]
+
+
+def test_parse_rejects_other_screens():
+    no_moment = [r for r in HALF_TIME if r[4] != "Intervalo"]
+    no_table = [r for r in HALF_TIME if r[4] != "Posse de bola"]
+    assert gs.parse(boxes(no_moment)) is None
+    assert gs.parse(boxes(no_table)) is None
+    assert gs.parse([]) is None
+
+
+def test_parse_full_time_marker():
+    full = [(*r[:4], "Fim de jogo") if r[4] == "Intervalo" else r for r in HALF_TIME]
+    assert gs.parse(boxes(full)).moment == "full"
+
+
+VIDEO = Path("data/raw/2026-12-05_15-50-45.mp4")
+
+
+@pytest.mark.skipif(not VIDEO.exists(), reason="recording not present")
+def test_reads_both_screens_of_the_full_match():
+    screens = gs.find(str(VIDEO))
+    assert [(s.moment, s.home_goals, s.away_goals) for s in screens] == [("half", 2, 0), ("full", 4, 0)]
+    half, full = screens
+    assert half.value(gs.POSSESSION) == (51, 49)
+    assert full.value(gs.POSSESSION) == (53, 47)
+    assert len(half.stats) == len(full.stats) == 13
+    assert ("Passes", 150, 141) in full.stats

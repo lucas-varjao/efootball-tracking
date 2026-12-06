@@ -5,6 +5,12 @@
 data/
 recordings/
 
+# Dashboard build (web/dist/.gitkeep stays so go:embed always has the directory)
+bin/
+web/node_modules/
+web/dist/*
+!web/dist/.gitkeep
+
 # Python
 __pycache__/
 .venv/

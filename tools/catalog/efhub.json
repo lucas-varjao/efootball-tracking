@@ -1,0 +1,583 @@
+{
+ "source": "https://efhub.com",
+ "fetched": "2026-12-06",
+ "team_styles": {
+  "possessionGame": "Posse de bola",
+  "quickCounter": "Contra-ataque rápido",
+  "longBallCounter": "Contra-ataque",
+  "outWide": "Por fora",
+  "longBall": "Passe longo",
+  "overload": "Sobreposição"
+ },
+ "player_styles": [
+  {
+   "id": 1,
+   "name_en": "Goal Poacher",
+   "message": "goalPoacher",
+   "name": "Artilheiro",
+   "description": "Artilheiro voraz que parte pra cima do último zagueiro.",
+   "positions": [
+    "CF"
+   ],
+   "defensive_positions": [
+    "CF"
+   ]
+  },
+  {
+   "id": 2,
+   "name_en": "Dummy Runner",
+   "message": "dummyRunner",
+   "name": "Puxa marcação",
+   "description": "Jogador que atrai a defesa para criar espaços a serem explorados por outros jogadores.",
+   "positions": [
+    "CF",
+    "SS",
+    "AMF"
+   ],
+   "defensive_positions": [
+    "CF",
+    "SS",
+    "AMF"
+   ]
+  },
+  {
+   "id": 3,
+   "name_en": "Fox In The Box",
+   "message": "foxInTheBox",
+   "name": "Homem de área",
+   "description": "Artilheiro que fica na grande área esperando pela bola.",
+   "positions": [
+    "CF"
+   ],
+   "defensive_positions": [
+    "CF"
+   ]
+  },
+  {
+   "id": 4,
+   "name_en": "Prolific Winger",
+   "message": "prolificWinger",
+   "name": "Ala produtivo",
+   "description": "Um jogador que se posiciona nas laterais para receber passes e corta para dentro quando surge uma chance.",
+   "positions": [
+    "RWF",
+    "LWF"
+   ],
+   "defensive_positions": [
+    "RWF",
+    "LWF"
+   ]
+  },
+  {
+   "id": 5,
+   "name_en": "Classic No. 10",
+   "message": "classicNo10",
+   "name": "Clássico nº 10",
+   "description": "Posiciona-se em uma linha alta para iniciar ataques e também tenta o gol quando a chance surge.",
+   "positions": [
+    "SS",
+    "AMF"
+   ],
+   "defensive_positions": [
+    "SS",
+    "AMF"
+   ]
+  },
+  {
+   "id": 6,
+   "name_en": "Hole Player",
+   "message": "holePlayer",
+   "name": "Jogador de infiltração",
+   "description": "Jogador com ótima visão de gol que avança em qualquer oportunidade.",
+   "positions": [
+    "SS",
+    "AMF",
+    "RMF",
+    "LMF",
+    "CMF"
+   ],
+   "defensive_positions": [
+    "SS",
+    "AMF",
+    "RMF",
+    "LMF",
+    "CMF"
+   ]
+  },
+  {
+   "id": 7,
+   "name_en": "Box To Box",
+   "message": "boxToBox",
+   "name": "Meia versátil",
+   "description": "Um jogador que cobre cada pedaço do campo durante todos os 90 minutos.",
+   "positions": [
+    "RMF",
+    "LMF",
+    "CMF",
+    "DMF"
+   ],
+   "defensive_positions": [
+    "RMF",
+    "LMF",
+    "CMF",
+    "DMF"
+   ]
+  },
+  {
+   "id": 8,
+   "name_en": "Anchor Man",
+   "message": "anchorMan",
+   "name": "Primeiro volante",
+   "description": "Volante recuado que protege a defesa.",
+   "positions": [
+    "DMF"
+   ],
+   "defensive_positions": [
+    "DMF"
+   ]
+  },
+  {
+   "id": 9,
+   "name_en": "Destroyer",
+   "message": "destroyer",
+   "name": "O destruidor",
+   "description": "Pressiona de forma agressiva quando está perto de um adversário com a bola.",
+   "positions": [
+    "CMF",
+    "DMF",
+    "CB"
+   ],
+   "defensive_positions": [
+    "CMF",
+    "DMF",
+    "RB",
+    "LB",
+    "CB"
+   ]
+  },
+  {
+   "id": 10,
+   "name_en": "Extra Frontman",
+   "message": "extraFrontman",
+   "name": "Atacante surpresa",
+   "description": "Jogador de defesa que gosta de avançar e surpreender a retaguarda adversária quando tem oportunidade.",
+   "positions": [
+    "CB"
+   ],
+   "defensive_positions": [
+    "CB"
+   ]
+  },
+  {
+   "id": 11,
+   "name_en": "Offensive Wingback",
+   "message": "offensiveWingback",
+   "name": "Lateral ofensivo",
+   "description": "Um lateral com mentalidade ofensiva que avança para o ataque quanto tiver a chance.",
+   "positions": [
+    "RB",
+    "LB"
+   ],
+   "defensive_positions": [
+    "RB",
+    "LB"
+   ]
+  },
+  {
+   "id": 12,
+   "name_en": "Defensive Full-back",
+   "message": "defensiveFullBack",
+   "name": "Lateral defensivo",
+   "description": "Um lateral que prefere ficar recuado e cumprir com os deveres defensivos.",
+   "positions": [
+    "RB",
+    "LB"
+   ],
+   "defensive_positions": [
+    "RB",
+    "LB"
+   ]
+  },
+  {
+   "id": 13,
+   "name_en": "Deep-Lying Forward",
+   "message": "deepLyingForward",
+   "name": "Atacante pivô",
+   "description": "Um atacante que tem disposição para voltar para receber a bola e ajudar a criar chances.",
+   "positions": [
+    "CF",
+    "SS"
+   ],
+   "defensive_positions": [
+    "CF",
+    "SS"
+   ]
+  },
+  {
+   "id": 14,
+   "name_en": "Creative Playmaker",
+   "message": "creativePlaymaker",
+   "name": "Armador criativo",
+   "description": "Um jogador que tira vantagem de qualquer abertura na defesa para armar ataques e passes para chutes a gol.",
+   "positions": [
+    "SS",
+    "RWF",
+    "LWF",
+    "AMF",
+    "RMF",
+    "LMF"
+   ],
+   "defensive_positions": [
+    "SS",
+    "RWF",
+    "LWF",
+    "AMF",
+    "RMF",
+    "LMF"
+   ]
+  },
+  {
+   "id": 15,
+   "name_en": "Build Up",
+   "message": "buildUp",
+   "name": "Defensor criativo",
+   "description": "Com um posicionamento mais recuado, participa da construção de ataques.",
+   "positions": [
+    "CB"
+   ],
+   "defensive_positions": [
+    "CB"
+   ]
+  },
+  {
+   "id": 16,
+   "name_en": "Offensive Goalkeeper",
+   "message": "offensiveGoalkeeper",
+   "name": "Goleiro ofensivo",
+   "description": "Sai de forma agressiva para fechar os ângulos de chute e reage a bolas lançadas por trás da defesa.",
+   "positions": [
+    "GK"
+   ],
+   "defensive_positions": [
+    "GK"
+   ]
+  },
+  {
+   "id": 17,
+   "name_en": "Defensive Goalkeeper",
+   "message": "defensiveGoalkeeper",
+   "name": "Goleiro defensivo",
+   "description": "Mantém o posicionamento perto do gol e evita sair de maneira afoita.",
+   "positions": [
+    "GK"
+   ],
+   "defensive_positions": [
+    "GK"
+   ]
+  },
+  {
+   "id": 18,
+   "name_en": "Roaming Flank",
+   "message": "roamingFlank",
+   "name": "Lateral móvel",
+   "description": "Um jogador que tende a cortar para dentro a partir das laterais para receber passes.",
+   "positions": [
+    "RWF",
+    "LWF",
+    "RMF",
+    "LMF"
+   ],
+   "defensive_positions": [
+    "RWF",
+    "LWF",
+    "RMF",
+    "LMF"
+   ]
+  },
+  {
+   "id": 19,
+   "name_en": "Cross Specialist",
+   "message": "crossSpecialist",
+   "name": "Perito em cruzamento",
+   "description": "Um jogador que fica perto da lateral esperando uma chance para cruzar a bola.",
+   "positions": [
+    "RWF",
+    "LWF",
+    "RMF",
+    "LMF"
+   ],
+   "defensive_positions": [
+    "RWF",
+    "LWF",
+    "RMF",
+    "LMF"
+   ]
+  },
+  {
+   "id": 20,
+   "name_en": "Orchestrator",
+   "message": "orchestrator",
+   "name": "Orquestrador",
+   "description": "Um jogador que fica em posições mais recuadas, pronto para armar ataques.",
+   "positions": [
+    "CMF",
+    "DMF"
+   ],
+   "defensive_positions": [
+    "CMF",
+    "DMF"
+   ]
+  },
+  {
+   "id": 21,
+   "name_en": "Full-back Finisher",
+   "message": "fullBackFinisher",
+   "name": "Lateral atacante",
+   "description": "Um lateral ofensivo que gosta de chegar no ataque pelo meio.",
+   "positions": [
+    "RB",
+    "LB"
+   ],
+   "defensive_positions": [
+    "RB",
+    "LB"
+   ]
+  },
+  {
+   "id": 22,
+   "name_en": "Target Man",
+   "message": "targetMan",
+   "name": "Pivô",
+   "description": "Um jogador que se posiciona no ataque como pivô e protege a bola com seu porte físico.",
+   "positions": [
+    "CF"
+   ],
+   "defensive_positions": [
+    "CF"
+   ]
+  },
+  {
+   "id": 23,
+   "name_en": "Press Back",
+   "message": "pressBack",
+   "name": "Pressão recuada",
+   "description": "",
+   "positions": [],
+   "defensive_positions": []
+  },
+  {
+   "id": 24,
+   "name_en": "Front Line Pressure",
+   "message": "frontLinePressure",
+   "name": "Pressão no ataque",
+   "description": "Pressiona de forma agressiva o goleiro e os defensores adversários na linha de ataque.",
+   "positions": [
+    "CF",
+    "SS",
+    "RWF",
+    "LWF"
+   ],
+   "defensive_positions": [
+    "CF",
+    "SS",
+    "RWF",
+    "LWF"
+   ]
+  },
+  {
+   "id": 25,
+   "name_en": "Front Line Poacher",
+   "message": "frontLinePoacher",
+   "name": "Ladrão no ataque",
+   "description": "Observa as linhas de passe do adversário e ocupa espaços de forma inteligente.",
+   "positions": [
+    "CF",
+    "SS",
+    "RWF",
+    "LWF"
+   ],
+   "defensive_positions": [
+    "CF",
+    "SS",
+    "RWF",
+    "LWF"
+   ]
+  },
+  {
+   "id": 26,
+   "name_en": "Attack Outlet",
+   "message": "attackOutlet",
+   "name": "Saída ofensiva",
+   "description": "Evita defender para poupar energia de acordo com a situação, e continua no ataque esperando uma oportunidade.",
+   "positions": [
+    "CF",
+    "SS",
+    "RWF",
+    "LWF",
+    "AMF"
+   ],
+   "defensive_positions": [
+    "CF",
+    "SS",
+    "RWF",
+    "LWF",
+    "AMF"
+   ]
+  },
+  {
+   "id": 27,
+   "name_en": "All Action Defender",
+   "message": "allActionDefender",
+   "name": "Defensor participativo",
+   "description": "Corre profundamente para trás quando o time se defende e reage aos ataques do adversário.",
+   "positions": [
+    "AMF",
+    "RMF",
+    "LMF",
+    "CMF",
+    "DMF"
+   ],
+   "defensive_positions": [
+    "AMF",
+    "RMF",
+    "LMF",
+    "CMF",
+    "DMF"
+   ]
+  },
+  {
+   "id": 28,
+   "name_en": "Pass Disruptor",
+   "message": "passDisruptor",
+   "name": "Interceptador de passe",
+   "description": "Defende bloqueando ativamente as linhas de passe do adversário.",
+   "positions": [
+    "AMF",
+    "RMF",
+    "LMF",
+    "CMF",
+    "DMF"
+   ],
+   "defensive_positions": [
+    "AMF",
+    "RMF",
+    "LMF",
+    "CMF",
+    "DMF"
+   ]
+  },
+  {
+   "id": 29,
+   "name_en": "Covering Role",
+   "message": "coveringRole",
+   "name": "Cobertura",
+   "description": "Faz ativamente a cobertura de companheiros que estejam marcando de perto.",
+   "positions": [
+    "CMF",
+    "DMF",
+    "RB",
+    "LB",
+    "CB"
+   ],
+   "defensive_positions": [
+    "CMF",
+    "DMF",
+    "RB",
+    "LB",
+    "CB"
+   ]
+  },
+  {
+   "id": 30,
+   "name_en": "High Line Master",
+   "message": "highLineMaster",
+   "name": "Mestre da linha alta",
+   "description": "Tenta formar uma linha defensiva eficaz, mantendo a formação intacta quando defende.",
+   "positions": [
+    "RB",
+    "LB",
+    "CB"
+   ],
+   "defensive_positions": [
+    "RB",
+    "LB",
+    "CB"
+   ]
+  },
+  {
+   "id": 31,
+   "name_en": "Tough Marker",
+   "message": "toughMarker",
+   "name": "Marcador forte",
+   "description": "Marca um atacante com vontade, limitando o espaço dele.",
+   "positions": [
+    "DMF",
+    "RB",
+    "LB",
+    "CB"
+   ],
+   "defensive_positions": [
+    "DMF",
+    "RB",
+    "LB",
+    "CB"
+   ]
+  },
+  {
+   "id": 32,
+   "name_en": "Deep Defender",
+   "message": "deepDefender",
+   "name": "Defensor recuado",
+   "description": "Marca o atacante a certa distância, tentando proteger o espaço nas costas.",
+   "positions": [
+    "RB",
+    "LB",
+    "CB"
+   ],
+   "defensive_positions": [
+    "RB",
+    "LB",
+    "CB"
+   ]
+  },
+  {
+   "id": 33,
+   "name_en": "Sweeper GK",
+   "message": "sweeperGk",
+   "name": "Goleiro-líbero",
+   "description": "Posiciona-se em uma linha alta e corre para cobrir uma área ampla por trás da defesa.",
+   "positions": [
+    "GK"
+   ],
+   "defensive_positions": [
+    "GK"
+   ]
+  },
+  {
+   "id": 34,
+   "name_en": "Build-up GK",
+   "message": "buildUpGk",
+   "name": "Goleiro construtor",
+   "description": "",
+   "positions": [
+    "GK"
+   ],
+   "defensive_positions": [
+    "GK"
+   ]
+  },
+  {
+   "id": 35,
+   "name_en": "High Line GK",
+   "message": "highLineGk",
+   "name": "Goleiro adiantado",
+   "description": "",
+   "positions": [
+    "GK"
+   ],
+   "defensive_positions": [
+    "GK"
+   ]
+  }
+ ]
+}
