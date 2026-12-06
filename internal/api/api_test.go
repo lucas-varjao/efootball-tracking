@@ -3,6 +3,7 @@ package api_test
 import (
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -11,11 +12,12 @@ import (
 	"testing/fstest"
 
 	"github.com/lucas-varjao/efootball-tracking/internal/api"
+	"github.com/lucas-varjao/efootball-tracking/internal/app"
 	"github.com/lucas-varjao/efootball-tracking/internal/store"
 )
 
-// seed builds a database with the real schema and one small match.
-func seed(t *testing.T) string {
+// seed builds a database with the real schema and one small match, plus any extra statements.
+func seed(t *testing.T, extra ...string) string {
 	t.Helper()
 	schema, err := os.ReadFile("../../src/efootball_tracking/schema.sql")
 	if err != nil {
@@ -29,7 +31,7 @@ func seed(t *testing.T) string {
 	defer db.Close()
 	stmts := []string{
 		string(schema),
-		"PRAGMA user_version = 2",
+		fmt.Sprintf("PRAGMA user_version = %d", store.SchemaVersion),
 		`INSERT INTO matches VALUES ('m1', 60, 900, 450, 5, '2026-12-05T20:00:00Z')`,
 		`INSERT INTO teams VALUES ('m1', 'a', 'home', 'AVI', 'Avispa Fukuoka', 'dark navy', 'CPU', '4-3-3', '4-2-1-3')`,
 		`INSERT INTO teams VALUES ('m1', 'b', 'away', 'UDI', 'Udinese', 'white', 'CPU', NULL, NULL)`,
@@ -44,7 +46,7 @@ func seed(t *testing.T) string {
 		`INSERT INTO game_stats VALUES ('m1', 'full', 0, 'Posse de bola', 53, 47)`,
 		`INSERT INTO game_stats VALUES ('m1', 'full', 1, 'Chutes', 11, 0)`,
 	}
-	for _, s := range stmts {
+	for _, s := range append(stmts, extra...) {
 		if _, err := db.Exec(s); err != nil {
 			t.Fatalf("%s: %v", s, err)
 		}
@@ -52,15 +54,21 @@ func seed(t *testing.T) string {
 	return path
 }
 
-func server(t *testing.T) *httptest.Server {
+func server(t *testing.T, extra ...string) *httptest.Server {
 	t.Helper()
-	st, err := store.Open(t.Context(), seed(t))
+	st, err := store.Open(t.Context(), seed(t, extra...))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st.Close() })
+	ap, err := app.Open(t.Context(), filepath.Join(t.TempDir(), "efb-app.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ap.Close() })
 	web := fstest.MapFS{"index.html": {Data: []byte("<html>app</html>")}}
-	srv := httptest.NewServer(api.New(st, web).Handler())
+	media := fstest.MapFS{"m1/card-a-01.png": {Data: []byte("png")}}
+	srv := httptest.NewServer(api.New(st, ap, web, media).Handler())
 	t.Cleanup(srv.Close)
 	return srv
 }

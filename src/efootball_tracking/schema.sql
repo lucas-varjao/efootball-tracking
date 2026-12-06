@@ -106,3 +106,54 @@ CREATE TABLE IF NOT EXISTS game_stats (
     PRIMARY KEY (match_id, moment, position),
     FOREIGN KEY (match_id, moment) REFERENCES game_screens (match_id, moment) ON DELETE CASCADE
 ) STRICT;
+
+-- Version 3: the lineup screens and individual instructions (lineup.py), read by OCR.
+-- Text is as the game shows it (pt-BR); images are paths under data/media.
+CREATE TABLE IF NOT EXISTS lineups (
+    match_id          TEXT NOT NULL,
+    team              TEXT NOT NULL,
+    coach             TEXT,
+    coach_image       TEXT,
+    style             TEXT,              -- team playing style ("Posse de bola")
+    layout            TEXT NOT NULL CHECK (layout IN ('attack', 'defence', '')),  -- of the cards
+    formation         TEXT,              -- of that layout
+    formation_attack  TEXT,              -- labelled layouts, when seen (own team only)
+    formation_defence TEXT,
+    PRIMARY KEY (match_id, team),
+    FOREIGN KEY (match_id, team) REFERENCES teams (match_id, team) ON DELETE CASCADE
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS lineup_players (
+    match_id TEXT NOT NULL,
+    team     TEXT NOT NULL,
+    idx      INTEGER NOT NULL,           -- goalkeeper first, then up the pitch
+    position TEXT NOT NULL,              -- in-game abbreviation ("ZC"), '' when not read
+    name     TEXT NOT NULL,
+    number   INTEGER,                    -- from the "Titulares" list
+    rating   INTEGER,
+    x        REAL NOT NULL,              -- card on the lineup pitch: 0 left .. 1 right touchline
+    y        REAL NOT NULL,              -- 0 own goal line .. 1 opponent's
+    role     INTEGER CHECK (role BETWEEN 1 AND 11),   -- report role matched to the card
+    image    TEXT,
+    PRIMARY KEY (match_id, team, idx),
+    FOREIGN KEY (match_id, team) REFERENCES lineups (match_id, team) ON DELETE CASCADE
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS lineup_instructions (
+    match_id    TEXT NOT NULL REFERENCES matches (id) ON DELETE CASCADE,
+    slot        TEXT NOT NULL CHECK (slot IN ('attack1', 'attack2', 'defence1', 'defence2')),
+    instruction TEXT NOT NULL,           -- "Defensivo", "Marcação pressão", "Desligado"
+    player      TEXT,                    -- chosen player, when its detail page was seen
+    PRIMARY KEY (match_id, slot)
+) STRICT;
+
+-- Settings seen changed after kickoff (half-time, pauses), in time order.
+CREATE TABLE IF NOT EXISTS lineup_changes (
+    match_id TEXT NOT NULL REFERENCES matches (id) ON DELETE CASCADE,
+    t_s      REAL NOT NULL,
+    team     TEXT NOT NULL CHECK (team IN ('a', 'b')),
+    what     TEXT NOT NULL,              -- style, formation[_attack|_defence], attack1..defence2,
+                                         -- target:<instruction> (a new player for it)
+    value    TEXT NOT NULL,
+    PRIMARY KEY (match_id, t_s, team, what)
+) STRICT;

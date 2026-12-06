@@ -46,6 +46,12 @@ See `README.md` (Portuguese) for the approach and roadmap.
     game's possession, shots, passes... `efb-match build` stores them and
     records `possession_error_half` / `possession_error_full` (estimate minus
     game, points) in `quality`: the automatic check of the possession estimate.
+  - `lineup.py`: the pre-match screens by OCR (see "Lineup screens" below):
+    lineups of both teams, coaches, team style, formations, the Titulares list
+    (shirt numbers) and the four individual-instruction slots. Boxes cached in
+    `data/lineups/<id>.json`; card and coach crops written to
+    `data/media/<id>/`. `efb-match build` stores them (`--no-lineups`,
+    `--refresh-lineups`).
   - `match_cli.py`: `efb-match build <id>` (positions -> tracks -> report in
     SQLite) and `efb-match render <id>` (debug video of the tracks).
 - Dashboard: Go (`cmd/efb-dash`, `internal/store`, `internal/api`) serves the
@@ -54,6 +60,26 @@ See `README.md` (Portuguese) for the approach and roadmap.
   `127.0.0.1:8765`, `make test` runs every test. The Go tests build their
   database from `src/efootball_tracking/schema.sql`: change the schema there and
   bump `SCHEMA_VERSION` (Python) and `SchemaVersion` (Go) together.
+  - `/media/` serves `data/media` (`-media`): card and coach crops.
+  - `internal/app`: the dashboard's own read-write database
+    `data/efb-app.sqlite` (`-app`), separate from the report store, which
+    stays Python-written and read-only for Go. It holds what Lucas types in:
+    the editable catalogue (team styles, player styles, positions,
+    individual instructions) and one match sheet ("ficha da partida") per
+    match. Migrations in `internal/app/migrations/`, tracked by
+    `user_version`. Sheets reference catalogue items by `key`, so renaming an
+    item in the app keeps old sheets valid; never change a key.
+  - The catalogue is seeded from `internal/app/catalog_seed.json` only when
+    empty; after that the app is the source (Konami adds styles: Lucas adds
+    them in `#/catalogo`). The seed comes from `tools/catalog/research.json`
+    (pt-BR research with sources and confidence per item) through
+    `tools/catalog/mkseed.py`, where names read on the game's own screens
+    override the research. Items whose pt-BR name was not confirmed say so in
+    their description.
+  - `GET /api/matches/{id}/sheet` returns the saved sheet, or one suggested
+    from the detected lineups (`saved: false`) until it is saved.
+  - Web routes: `#/<id>` (analysis), `#/<id>/ficha` (match sheet),
+    `#/catalogo`.
 - On devbox the repo is `~/dev/pessoal/efootball-tracking`; recordings go to
   `data/raw/<id>.mp4`, outputs to `data/positions/`, `data/tracks/`,
   `data/efb.sqlite` and `data/debug/`.
@@ -88,6 +114,29 @@ make serve                                                                 # htt
   analysis do not change with who controls the team.
 - Labels use at most 4 outfield lines; `formation.LINE_PENALTY` was tuned with
   `data/explore/lines.py`.
+
+## Lineup screens (`lineup.py`)
+
+- Candidates are keyframes whose yellow "Força coletiva" number or white
+  "Titulares" bar shows (checked at 384x216); only those are OCR'd.
+- Team "a" (own) is the screen with the "Pronto" button, team "b" the one with
+  "Fechar". The own screen has attack/defence tabs (lineup layout with and
+  without the ball); `layout` says which one the cards come from.
+- Settings at kickoff are the last ones read before kickoff (the first time
+  the radar stays on for >= 50 % of the next 10 s; menus can show the radar
+  briefly). Anything that changes later (style, formations, slot
+  instructions, tight-marking targets) goes to `lineup_changes` with its time:
+  Lucas often changes the style just before leaving the menu.
+- Cards come from position labels plus the name plate under them; a card whose
+  label was not read comes from its name plate alone. Reads are grouped per
+  card across frames, one card per name, and the 11 groups with the most
+  position labels win (popup texts and club badges have none).
+- Players' playing styles are not on these screens: they come from the match
+  sheet (the dashboard suggests them from earlier sheets).
+- Cards are matched to the report's roles (Hungarian on standardized shapes,
+  GO -> role 1) so the average-formation pitch can show faces and names.
+- `tests/test_lineup.py` runs on OCR boxes of BAR x BAR frames
+  (`tests/fixtures/`), so it needs no recording.
 
 ## Radar detection notes
 

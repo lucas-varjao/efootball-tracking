@@ -15,7 +15,7 @@ import (
 )
 
 // SchemaVersion is the PRAGMA user_version this code reads (store.SCHEMA_VERSION in Python).
-const SchemaVersion = 2
+const SchemaVersion = 3
 
 // ErrNotFound is returned for an unknown match id.
 var ErrNotFound = errors.New("match not found")
@@ -145,6 +145,7 @@ type Report struct {
 	Possession []Possession       `json:"possession"`
 	Quality    map[string]float64 `json:"quality"`
 	Game       []GameScreen       `json:"game"`
+	Lineups    Lineups            `json:"lineups"`
 }
 
 type Heatmap struct {
@@ -290,6 +291,9 @@ func (s *Store) Report(ctx context.Context, id string) (*Report, error) {
 		return nil, err
 	}
 	if r.Game, err = s.game(ctx, tx, id); err != nil {
+		return nil, err
+	}
+	if r.Lineups, err = s.lineups(ctx, tx, id); err != nil {
 		return nil, err
 	}
 	return r, nil

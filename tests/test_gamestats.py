@@ -38,6 +38,7 @@ def test_parse_half_time_screen():
     assert s.value(gs.POSSESSION) == (51.0, 49.0)
     assert s.stats == [("Posse de bola", 51, 49), ("Chutes", 6, 0), ("Passes", 69, 75),
                        ("Passes certos", 61, 62), ("Defesas", 0, 1)]
+    assert s.coaches == ["Arsène Wenger", "Paolo Zanetti"]
 
 
 def test_parse_rejects_other_screens():

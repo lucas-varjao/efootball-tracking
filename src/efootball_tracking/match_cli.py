@@ -11,7 +11,7 @@ import cv2
 import numpy as np
 import pandas as pd
 
-from . import gamestats, radar, recordings, report, store, track
+from . import gamestats, lineup, radar, recordings, report, store, track
 from .video import probe_fps, read_frames
 
 
@@ -43,11 +43,25 @@ def build(args: argparse.Namespace) -> None:
         screens = gamestats.for_video(str(p["video"]), refresh=args.refresh_game_stats)
         rep.quality["game_stats_s"] = time.monotonic() - t2
         rep.quality.update(_possession_check(rec, rep, screens))
+    det = None
+    if not args.no_lineups and p["video"].exists():
+        t3 = time.monotonic()
+        kickoff = _kickoff(positions, fps)
+        det = _lineups(rec, rep, screens, p["video"], Path(args.media), args.refresh_lineups, kickoff)
+        rep.quality["lineups_s"] = time.monotonic() - t3
     with closing(store.connect(Path(args.db))) as con:
-        store.save(con, rec, rep, duration, screens)
+        store.save(con, rec, rep, duration, screens, det)
     for s in screens:
         print(f"game {s.moment} screen at {s.t:.0f}s: {s.home_goals}-{s.away_goals},",
-              f"possession {s.value(gamestats.POSSESSION)}, {len(s.stats)} stats")
+              f"possession {s.value(gamestats.POSSESSION)}, {len(s.stats)} stats, coaches {s.coaches}")
+    for t in (det.teams.values() if det else ()):
+        print(f"lineup {t.team}: {t.coach} · {t.style} · {t.formations} · {len(t.cards)} cards,",
+              f"{sum(c.role is not None for c in t.cards)} matched to roles")
+    if det and det.slots:
+        print("instructions:", ", ".join(f"{s.slot}={s.instruction}" + (f" ({s.player})" if s.player else "")
+                                         for s in det.slots))
+    for c in (det.changes if det else ()):
+        print(f"change at {c.t:.0f}s: team {c.team} {c.what} -> {c.value}")
     print(json.dumps({k: round(v, 3) for k, v in rep.quality.items()}, indent=1))
     print("half 2 starts at", rep.half2_start_s)
     names = {k: f"{t.code} ({t.side})" for k, t in rec.teams.items()}
@@ -72,6 +86,36 @@ def _possession_check(rec: recordings.Recording, rep: report.Report,
         game_a = (game[0] if home_is_a else game[1]) / sum(game)
         out[f"possession_error_{s.moment}"] = 100 * (row["a_s"].iloc[0] / known - game_a)
     return out
+
+
+def _kickoff(positions: pd.DataFrame, fps: float, span: float = 10.0) -> float | None:
+    """First second from which the radar stays on screen most of the next `span`
+    seconds (a menu can pass the radar test for a frame or two)."""
+    t = np.sort(positions["frame"].unique()) / fps
+    if not len(t):
+        return None
+    later = np.searchsorted(t, t + span)
+    ok = np.flatnonzero(later - np.arange(len(t)) >= 0.5 * span * fps)
+    return float(t[ok[0]]) if len(ok) else float(t[0])
+
+
+def _lineups(rec: recordings.Recording, rep: report.Report, screens: list[gamestats.Screen],
+             video: Path, media: Path, refresh: bool, kickoff: float | None) -> lineup.Detected:
+    """Lineup screens -> cards (with crops and report roles), coaches, instructions."""
+    det = lineup.detect(lineup.read(str(video), refresh=refresh), kickoff)
+    lineup.save_images(str(video), det, media, rec.id)
+    # Coaches' names also sit under the stats table (home, away).
+    coaches = next((s.coaches for s in screens if len(s.coaches) == 2), [])
+    for k, tm in rec.teams.items():
+        if coaches:
+            t = det.teams.setdefault(k, lineup.TeamLineup(k))
+            t.coach = t.coach or coaches[0 if tm.side == "home" else 1]
+    for k, t in det.teams.items():
+        r = rep.roles[(rep.roles["team"] == k) & (rep.roles["half"] == 0)
+                      & (rep.roles["phase"] == lineup.LAYOUT_PHASE[t.tab])]
+        for i, role in lineup.match_roles(t.cards, {int(x.role): (x.x, x.y) for x in r.itertuples()}).items():
+            t.cards[i].role = role
+    return det
 
 
 def render(args: argparse.Namespace) -> None:
@@ -122,6 +166,10 @@ def main(argv: list[str] | None = None) -> None:
     b.add_argument("--no-game-stats", action="store_true",
                    help="skip reading the game's stats screens (OCR, ~45 s, cached)")
     b.add_argument("--refresh-game-stats", action="store_true", help="read them again")
+    b.add_argument("--no-lineups", action="store_true",
+                   help="skip reading the lineup / instructions screens (OCR, cached)")
+    b.add_argument("--refresh-lineups", action="store_true", help="read them again")
+    b.add_argument("--media", default="data/media", help="card and coach images go here")
     b.set_defaults(func=build)
 
     r = sub.add_parser("render", help="debug video of the tracks over the radar")

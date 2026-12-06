@@ -1,0 +1,696 @@
+{
+  "generated": "2026-12-06",
+  "game_version_context": "eFootball v6.x (temporada 2026/27, marca 'eFootball 2027'); v6.0.0 dividiu estilos de jogo em ofensivo/defensivo, adicionou o estilo de equipe 'Sobreposição' e removeu duas instruções individuais.",
+  "field_notes": {
+    "confidence": "high = nome pt-BR visto em fonte pt-BR do jogo/Konami e mapeamento claro; medium = nome pt-BR visto em fonte pt-BR da comunidade mas o mapeamento para o nome em inglês é inferido pela descrição; low = tradução proposta, sem fonte pt-BR",
+    "phase": "attack = estilo ofensivo, defence = estilo defensivo (v6.0.0+), both = aparece nas duas listas",
+    "abbr_alt": "abreviações alternativas vistas em outras fontes"
+  },
+  "team_styles": [
+    {
+      "key": "possession_game",
+      "name": "Posse de bola",
+      "name_en": "Possession Game",
+      "description": "Controla a partida com passes curtos e paciência na construção, buscando chances de alta qualidade.",
+      "verified_ptbr": true,
+      "confidence": "high",
+      "sources": [
+        "https://gameoverdrive.com.br/efootball-2027-melhores-formacoes-taticas/",
+        "https://www.bluestacks.com/pt-br/blog/game-guides/efootball-2023-pes-2021/efp-best-players-guide-ptbr.html"
+      ]
+    },
+    {
+      "key": "quick_counter",
+      "name": "Contra-ataque rápido",
+      "name_en": "Quick Counter",
+      "description": "Recupera a bola e chega ao gol em poucos passes, atacando antes de o adversário se reorganizar.",
+      "verified_ptbr": true,
+      "confidence": "high",
+      "sources": [
+        "https://gameoverdrive.com.br/efootball-2027-melhores-formacoes-taticas/",
+        "https://www.bluestacks.com/pt-br/blog/game-guides/efootball-2023-pes-2021/efp-best-players-guide-ptbr.html"
+      ]
+    },
+    {
+      "key": "long_ball_counter",
+      "name": "Contra-ataque",
+      "name_en": "Long Ball Counter",
+      "description": "Defesa mais sólida e recuada, com saída em ligações longas para espaços livres; funciona bem contra times que se expõem no ataque.",
+      "verified_ptbr": true,
+      "confidence": "high",
+      "sources": [
+        "https://www.konami.com/efootball/pt-br/page/v6/versioninfo_v6-00",
+        "https://gameoverdrive.com.br/efootball-2027-melhores-formacoes-taticas/"
+      ]
+    },
+    {
+      "key": "out_wide",
+      "name": "Pelas laterais",
+      "name_en": "Out Wide",
+      "description": "Abre o campo para atacar pelas pontas, criando duelos individuais e chances de cruzamento.",
+      "verified_ptbr": true,
+      "confidence": "high",
+      "sources": [
+        "https://gameoverdrive.com.br/efootball-2027-melhores-formacoes-taticas/",
+        "https://www.bluestacks.com/pt-br/blog/game-guides/efootball-2023-pes-2021/efp-best-players-guide-ptbr.html"
+      ]
+    },
+    {
+      "key": "long_ball",
+      "name": "Bola longa",
+      "name_en": "Long Ball",
+      "description": "Evita a pressão do meio-campo com passes diretos para atacantes fortes que seguram a bola e envolvem os companheiros.",
+      "verified_ptbr": false,
+      "confidence": "medium",
+      "sources": [
+        "https://www.bluestacks.com/pt-br/blog/game-guides/efootball-2023-pes-2021/efp-best-players-guide-ptbr.html",
+        "https://gameoverdrive.com.br/efootball-2027-melhores-formacoes-taticas/"
+      ]
+    },
+    {
+      "key": "overload",
+      "name": "Sobreposição",
+      "name_en": "Overload",
+      "description": "Concentra jogadores no mesmo lado da bola para criar superioridade numérica; facilita passes curtos e, na defesa, mantém o time compacto e fecha rápido o portador da bola.",
+      "verified_ptbr": true,
+      "confidence": "high",
+      "added_in": "v6.0.0",
+      "sources": [
+        "https://www.konami.com/efootball/pt-br/page/v6/versioninfo_v6-00",
+        "https://www.konami.com/efootball/en-us/page/v6/versioninfo_v6-00"
+      ]
+    }
+  ],
+  "player_styles": [
+    {
+      "key": "goal_poacher",
+      "name": "Artilheiro",
+      "name_en": "Goal Poacher",
+      "positions": ["CA"],
+      "group": "attack",
+      "phase": "attack",
+      "description": "Pressiona a última linha de defesa e busca receber bolas em profundidade nas costas dos zagueiros.",
+      "verified_ptbr": true,
+      "confidence": "high",
+      "sources": [
+        "https://www.konami.com/efootball/pt-br/page/v6/versioninfo_v6-00",
+        "https://www.terra.com.br/gameon/dicas-e-tutoriais/efootball-2027-os-melhores-estilos-de-jogo-ofensivos-para-criar-mais-chances-de-gol,1720182aded7ba63cff6ab6e60c3159bhqq1mjtf.html"
+      ]
+    },
+    {
+      "key": "fox_in_the_box",
+      "name": "Homem de área",
+      "name_en": "Fox in the Box",
+      "positions": ["CA"],
+      "group": "attack",
+      "phase": "attack",
+      "description": "Fica dentro da grande área esperando o passe final, evitando sair da zona de definição.",
+      "verified_ptbr": true,
+      "confidence": "high",
+      "sources": [
+        "https://www.terra.com.br/gameon/dicas-e-tutoriais/efootball-2027-os-melhores-estilos-de-jogo-ofensivos-para-criar-mais-chances-de-gol,1720182aded7ba63cff6ab6e60c3159bhqq1mjtf.html"
+      ]
+    },
+    {
+      "key": "target_man",
+      "name": "Pivô",
+      "name_en": "Target Man",
+      "positions": ["CA"],
+      "group": "attack",
+      "phase": "attack",
+      "description": "Atacante fisicamente forte que segura o jogo, protege a bola e serve de ponto focal do ataque.",
+      "verified_ptbr": true,
+      "confidence": "high",
+      "sources": [
+        "https://efootbase.com/pt-BR/wiki/playing-styles/defensive-full-back"
+      ]
+    },
+    {
+      "key": "deep_lying_forward",
+      "name": "Atacante-Pivô",
+      "name_en": "Deep-lying Forward",
+      "positions": ["CA", "SA"],
+      "group": "attack",
+      "phase": "attack",
+      "description": "Recua para receber a bola, ligar o jogo com o meio-campo e ajudar a criar as jogadas de ataque.",
+      "verified_ptbr": true,
+      "confidence": "medium",
+      "sources": [
+        "https://efootbase.com/pt-BR/wiki/playing-styles/defensive-full-back",
+        "https://cptnpes.com/en/blog/efootball-player-playstyles/"
+      ]
+    },
+    {
+      "key": "dummy_runner",
+      "name": "Corredor chamariz",
+      "name_en": "Dummy Runner",
+      "positions": ["CA", "SA", "MAT"],
+      "group": "attack",
+      "phase": "attack",
+      "description": "Faz corridas de isca que arrastram os defensores e abrem espaço para os companheiros.",
+      "verified_ptbr": false,
+      "confidence": "low",
+      "sources": [
+        "https://ef-labo.com/efootball/playing-styles/",
+        "https://www.fifplay.com/efootball-2027-playing-styles/"
+      ]
+    },
+    {
+      "key": "prolific_winger",
+      "name": "Ala produtivo",
+      "name_en": "Prolific Winger",
+      "positions": ["AE", "AD"],
+      "group": "attack",
+      "phase": "attack",
+      "description": "Recebe aberto na lateral e corta para dentro rumo ao gol quando surge espaço.",
+      "verified_ptbr": true,
+      "confidence": "high",
+      "sources": [
+        "https://www.terra.com.br/gameon/dicas-e-tutoriais/efootball-2027-os-melhores-estilos-de-jogo-ofensivos-para-criar-mais-chances-de-gol,1720182aded7ba63cff6ab6e60c3159bhqq1mjtf.html",
+        "https://efootbase.com/pt-BR/wiki/playing-styles/defensive-full-back"
+      ]
+    },
+    {
+      "key": "roaming_flank",
+      "name": "Ala móvel",
+      "name_en": "Roaming Flank",
+      "positions": ["AE", "AD", "MLE", "MLD"],
+      "group": "attack",
+      "phase": "attack",
+      "description": "Sai da faixa lateral para zonas centrais, criando chances de finalização e combinando com os atacantes.",
+      "verified_ptbr": false,
+      "confidence": "low",
+      "sources": [
+        "https://ef-labo.com/efootball/playing-styles/",
+        "https://www.fifplay.com/efootball-2027-playing-styles/"
+      ]
+    },
+    {
+      "key": "cross_specialist",
+      "name": "Perito em cruzamento",
+      "name_en": "Cross Specialist",
+      "positions": ["AE", "AD", "MLE", "MLD"],
+      "group": "attack",
+      "phase": "attack",
+      "description": "Fica aberto junto à linha lateral, vai até o fundo e cruza para a área.",
+      "verified_ptbr": true,
+      "confidence": "high",
+      "sources": [
+        "https://www.terra.com.br/gameon/dicas-e-tutoriais/efootball-2027-os-melhores-estilos-de-jogo-ofensivos-para-criar-mais-chances-de-gol,1720182aded7ba63cff6ab6e60c3159bhqq1mjtf.html"
+      ]
+    },
+    {
+      "key": "creative_playmaker",
+      "name": "Armador criativo",
+      "name_en": "Creative Playmaker",
+      "positions": ["SA", "AE", "AD", "MAT", "MLE", "MLD"],
+      "group": "midfield",
+      "phase": "attack",
+      "description": "Organizador que se move pelas brechas da marcação para iniciar ataques e deixar companheiros em condição de finalizar.",
+      "verified_ptbr": true,
+      "confidence": "high",
+      "sources": [
+        "https://www.terra.com.br/gameon/dicas-e-tutoriais/efootball-2027-os-melhores-estilos-de-jogo-ofensivos-para-criar-mais-chances-de-gol,1720182aded7ba63cff6ab6e60c3159bhqq1mjtf.html",
+        "https://efootbase.com/pt-BR/wiki/playing-styles/defensive-full-back"
+      ]
+    },
+    {
+      "key": "classic_no_10",
+      "name": "Clássico nº 10",
+      "name_en": "Classic No. 10",
+      "positions": ["SA", "MAT"],
+      "group": "midfield",
+      "phase": "attack",
+      "description": "Atua adiantado, comanda a criação e arrisca chutes de média distância quando há brecha.",
+      "verified_ptbr": true,
+      "confidence": "high",
+      "sources": [
+        "https://www.konami.com/efootball/pt-br/page/v6/versioninfo_v6-00",
+        "https://www.terra.com.br/gameon/dicas-e-tutoriais/efootball-2027-os-melhores-estilos-de-jogo-ofensivos-para-criar-mais-chances-de-gol,1720182aded7ba63cff6ab6e60c3159bhqq1mjtf.html"
+      ]
+    },
+    {
+      "key": "hole_player",
+      "name": "Jogador de infiltração",
+      "name_en": "Hole Player",
+      "positions": ["SA", "MAT", "MLE", "MLD", "MLG"],
+      "group": "midfield",
+      "phase": "attack",
+      "description": "Avança sempre que há espaço na defesa rival e surge de surpresa em zonas perigosas da área.",
+      "verified_ptbr": true,
+      "confidence": "high",
+      "sources": [
+        "https://www.terra.com.br/gameon/dicas-e-tutoriais/efootball-2027-os-melhores-estilos-de-jogo-ofensivos-para-criar-mais-chances-de-gol,1720182aded7ba63cff6ab6e60c3159bhqq1mjtf.html",
+        "https://efootbase.com/pt-BR/wiki/playing-styles/defensive-full-back"
+      ]
+    },
+    {
+      "key": "box_to_box",
+      "name": "Meia versátil",
+      "name_en": "Box-to-Box",
+      "positions": ["MLE", "MLD", "MLG", "VOL"],
+      "group": "midfield",
+      "phase": "both",
+      "description": "Cobre uma grande faixa do campo, ajudando tanto na construção quanto na recomposição defensiva.",
+      "verified_ptbr": true,
+      "confidence": "medium",
+      "sources": [
+        "https://www.terra.com.br/gameon/dicas-e-tutoriais/efootball-2027-os-melhores-estilos-de-jogo-ofensivos-para-criar-mais-chances-de-gol,1720182aded7ba63cff6ab6e60c3159bhqq1mjtf.html",
+        "https://cptnpes.com/en/blog/efootball-player-playstyles/"
+      ]
+    },
+    {
+      "key": "orchestrator",
+      "name": "Orquestrador",
+      "name_en": "Orchestrator",
+      "positions": ["MLG", "VOL"],
+      "group": "midfield",
+      "phase": "attack",
+      "description": "Joga mais recuado e é a opção segura para limpar a primeira saída de bola e ditar o ritmo com passes longos.",
+      "verified_ptbr": true,
+      "confidence": "high",
+      "sources": [
+        "https://www.terra.com.br/gameon/dicas-e-tutoriais/efootball-2027-os-melhores-estilos-de-jogo-ofensivos-para-criar-mais-chances-de-gol,1720182aded7ba63cff6ab6e60c3159bhqq1mjtf.html",
+        "https://efootbase.com/pt-BR/wiki/playing-styles/defensive-full-back"
+      ]
+    },
+    {
+      "key": "anchor_man",
+      "name": "Primeiro volante",
+      "name_en": "Anchor Man",
+      "positions": ["VOL"],
+      "group": "midfield",
+      "phase": "both",
+      "description": "Fica à frente dos zagueiros como escudo central, protegendo a linha defensiva.",
+      "verified_ptbr": true,
+      "confidence": "medium",
+      "sources": [
+        "https://www.terra.com.br/gameon/dicas-e-tutoriais/efootball-2027-os-melhores-estilos-de-jogo-ofensivos-para-criar-mais-chances-de-gol,1720182aded7ba63cff6ab6e60c3159bhqq1mjtf.html",
+        "https://ef-labo.com/efootball/playing-styles/"
+      ]
+    },
+    {
+      "key": "destroyer",
+      "name": "O Destruidor",
+      "name_en": "The Destroyer",
+      "positions": ["MLG", "VOL", "LD", "LE", "ZC"],
+      "group": "midfield",
+      "phase": "both",
+      "description": "Pressiona agressivamente o portador da bola e vence disputas para quebrar o jogo do adversário.",
+      "verified_ptbr": true,
+      "confidence": "medium",
+      "sources": [
+        "https://efootbase.com/pt-BR/wiki/playing-styles/defensive-full-back",
+        "https://ef-labo.com/efootball/playing-styles/"
+      ]
+    },
+    {
+      "key": "build_up",
+      "name": "Construtor",
+      "name_en": "Build Up",
+      "positions": ["ZC"],
+      "group": "defence",
+      "phase": "attack",
+      "description": "Zagueiro que sai jogando e inicia os ataques desde a defesa com passes controlados.",
+      "verified_ptbr": false,
+      "confidence": "low",
+      "sources": [
+        "https://ef-labo.com/efootball/playing-styles/",
+        "https://cptnpes.com/en/blog/efootball-player-playstyles/"
+      ]
+    },
+    {
+      "key": "extra_frontman",
+      "name": "Atacante surpresa",
+      "name_en": "Extra Frontman",
+      "positions": ["ZC"],
+      "group": "defence",
+      "phase": "attack",
+      "description": "Defensor aventureiro que avança para se juntar ao ataque sempre que possível.",
+      "verified_ptbr": true,
+      "confidence": "medium",
+      "sources": [
+        "https://efootbase.com/pt-BR/wiki/playing-styles/defensive-full-back",
+        "https://cptnpes.com/en/blog/efootball-player-playstyles/"
+      ]
+    },
+    {
+      "key": "offensive_full_back",
+      "name": "Lateral ofensivo",
+      "name_en": "Offensive Full-back",
+      "positions": ["LE", "LD"],
+      "group": "defence",
+      "phase": "attack",
+      "description": "Lateral que avança pela faixa lateral para apoiar o ataque e dar amplitude sempre que há chance.",
+      "verified_ptbr": true,
+      "confidence": "medium",
+      "sources": [
+        "https://efootbase.com/pt-BR/wiki/playing-styles/defensive-full-back",
+        "https://cptnpes.com/en/blog/efootball-player-playstyles/"
+      ]
+    },
+    {
+      "key": "defensive_full_back",
+      "name": "Lateral defensivo",
+      "name_en": "Defensive Full-back",
+      "positions": ["LE", "LD"],
+      "group": "defence",
+      "phase": "attack",
+      "description": "Lateral que prefere ficar recuado e cumprir os deveres defensivos.",
+      "verified_ptbr": true,
+      "confidence": "high",
+      "sources": [
+        "https://efootbase.com/pt-BR/wiki/playing-styles/defensive-full-back"
+      ]
+    },
+    {
+      "key": "full_back_finisher",
+      "name": "Lateral atacante",
+      "name_en": "Full-back Finisher",
+      "positions": ["LE", "LD"],
+      "group": "defence",
+      "phase": "attack",
+      "description": "Lateral ofensivo que gosta de chegar ao ataque pelo meio e ajudar a finalizar perto da área.",
+      "verified_ptbr": true,
+      "confidence": "medium",
+      "sources": [
+        "https://efootbase.com/pt-BR/wiki/playing-styles/defensive-full-back",
+        "https://ef-labo.com/efootball/playing-styles/"
+      ]
+    },
+    {
+      "key": "offensive_goalkeeper",
+      "name": "Goleiro construtor",
+      "name_en": "Offensive Goalkeeper",
+      "positions": ["GO"],
+      "group": "goalkeeper",
+      "phase": "attack",
+      "description": "Posiciona-se em linha alta e participa da construção da jogada quando um companheiro está com a bola.",
+      "verified_ptbr": true,
+      "confidence": "medium",
+      "sources": [
+        "https://efootbase.com/pt-BR/wiki/playing-styles/defensive-full-back",
+        "https://ef-labo.com/efootball/playing-styles/"
+      ]
+    },
+    {
+      "key": "defensive_goalkeeper",
+      "name": "Goleiro defensivo",
+      "name_en": "Defensive Goalkeeper",
+      "positions": ["GO"],
+      "group": "goalkeeper",
+      "phase": "attack",
+      "description": "Goleiro tradicional que fica perto do gol, foca em defender chutes e raramente sai da área.",
+      "verified_ptbr": false,
+      "confidence": "low",
+      "sources": [
+        "https://ef-labo.com/efootball/playing-styles/",
+        "https://cptnpes.com/en/blog/efootball-player-playstyles/"
+      ]
+    },
+    {
+      "key": "front_line_pressure",
+      "name": "Pressão no ataque",
+      "name_en": "Front Line Pressure",
+      "positions": ["CA", "SA", "AE", "AD"],
+      "group": "attack",
+      "phase": "defence",
+      "description": "Pressiona o goleiro e os defensores adversários desde a linha de frente assim que a bola é perdida.",
+      "verified_ptbr": true,
+      "confidence": "high",
+      "added_in": "v6.0.0",
+      "sources": [
+        "https://www.konami.com/efootball/pt-br/page/v6/versioninfo_v6-00",
+        "https://www.konami.com/efootball/en-us/page/v6/versioninfo_v6-00"
+      ]
+    },
+    {
+      "key": "front_line_poacher",
+      "name": "Caçador da linha de frente",
+      "name_en": "Front Line Poacher",
+      "positions": ["CA", "SA", "AE", "AD"],
+      "group": "attack",
+      "phase": "defence",
+      "description": "Lê as linhas de passe e escolhe posições inteligentes para interromper a saída de bola do adversário.",
+      "verified_ptbr": false,
+      "confidence": "low",
+      "added_in": "v6.0.0",
+      "sources": [
+        "https://counterzap.eu/efootball-what-do-the-new-defensive-playstyles-mean/",
+        "https://x.com/S0LOMUN/status/2088880176788865230"
+      ]
+    },
+    {
+      "key": "attack_outlet",
+      "name": "Saída de ataque",
+      "name_en": "Attack Outlet",
+      "positions": ["CA", "SA", "AE", "AD", "MAT"],
+      "group": "attack",
+      "phase": "defence",
+      "description": "Economiza energia sem marcar, ficando à frente à espera do contra-ataque.",
+      "verified_ptbr": false,
+      "confidence": "low",
+      "added_in": "v6.0.0",
+      "sources": [
+        "https://counterzap.eu/efootball-what-do-the-new-defensive-playstyles-mean/",
+        "https://x.com/S0LOMUN/status/2088880176788865230"
+      ]
+    },
+    {
+      "key": "all_action_defender",
+      "name": "Defensor multifuncional",
+      "name_en": "All-Action Defender",
+      "positions": ["MAT", "MLE", "MLD", "MLG", "VOL"],
+      "group": "midfield",
+      "phase": "defence",
+      "description": "Recompõe com intensidade e reage aos ataques adversários, saindo da posição para desafiar quem está com a bola.",
+      "verified_ptbr": false,
+      "confidence": "low",
+      "added_in": "v6.0.0",
+      "sources": [
+        "https://counterzap.eu/efootball-what-do-the-new-defensive-playstyles-mean/",
+        "https://cptnpes.com/en/blog/efootball-player-playstyles/"
+      ]
+    },
+    {
+      "key": "pass_disruptor",
+      "name": "Bloqueador de passes",
+      "name_en": "Pass Disruptor",
+      "positions": ["MAT", "MLE", "MLD", "MLG", "VOL"],
+      "group": "midfield",
+      "phase": "defence",
+      "description": "Defende cortando as linhas de passe, antecipando os passes em vez de perseguir a bola.",
+      "verified_ptbr": false,
+      "confidence": "low",
+      "added_in": "v6.0.0",
+      "sources": [
+        "https://counterzap.eu/efootball-what-do-the-new-defensive-playstyles-mean/",
+        "https://x.com/S0LOMUN/status/2088880176788865230"
+      ]
+    },
+    {
+      "key": "covering_role",
+      "name": "Papel de cobertura",
+      "name_en": "Covering Role",
+      "positions": ["MLG", "VOL", "LD", "LE", "ZC"],
+      "group": "midfield",
+      "phase": "defence",
+      "description": "Cobre os companheiros que saem da posição para perseguir a bola, mantendo o equilíbrio da linha defensiva.",
+      "verified_ptbr": false,
+      "confidence": "low",
+      "added_in": "v6.0.0",
+      "sources": [
+        "https://counterzap.eu/efootball-what-do-the-new-defensive-playstyles-mean/",
+        "https://x.com/S0LOMUN/status/2088880176788865230"
+      ]
+    },
+    {
+      "key": "high_line_master",
+      "name": "Mestre da linha alta",
+      "name_en": "High Line Master",
+      "positions": ["ZC", "LE", "LD"],
+      "group": "defence",
+      "phase": "defence",
+      "description": "Mantém a linha defensiva e o posicionamento do time, movendo-se com a linha alta e cobrindo o espaço às costas.",
+      "verified_ptbr": false,
+      "confidence": "low",
+      "added_in": "v6.0.0",
+      "sources": [
+        "https://counterzap.eu/efootball-what-do-the-new-defensive-playstyles-mean/",
+        "https://cptnpes.com/en/blog/efootball-player-playstyles/"
+      ]
+    },
+    {
+      "key": "sweeper_goalkeeper",
+      "name": "Goleiro adiantado",
+      "name_en": "Sweeper GK",
+      "positions": ["GO"],
+      "group": "goalkeeper",
+      "phase": "defence",
+      "description": "Joga em linha alta e cobre a área atrás da defesa para evitar contra-ataques.",
+      "verified_ptbr": true,
+      "confidence": "medium",
+      "added_in": "v6.0.0",
+      "sources": [
+        "https://efootbase.com/pt-BR/wiki/playing-styles/defensive-full-back",
+        "https://counterzap.eu/efootball-what-do-the-new-defensive-playstyles-mean/"
+      ]
+    }
+  ],
+  "positions": [
+    {"key": "GK", "abbr": "GO", "abbr_alt": ["GR"], "name": "Goleiro", "line": "goalkeeper", "verified_ptbr": false, "sources": ["https://habproevolutionsoccer.blogspot.com/p/traducao-das-posicoes.html"]},
+    {"key": "CB", "abbr": "ZC", "abbr_alt": ["ZAG"], "name": "Zagueiro central", "line": "defence", "verified_ptbr": false, "sources": ["https://habproevolutionsoccer.blogspot.com/p/traducao-das-posicoes.html"]},
+    {"key": "LB", "abbr": "LE", "abbr_alt": ["DE"], "name": "Lateral esquerdo", "line": "defence", "verified_ptbr": true, "sources": ["https://efootbase.com/pt-BR/wiki/playing-styles/defensive-full-back", "https://habproevolutionsoccer.blogspot.com/p/traducao-das-posicoes.html"]},
+    {"key": "RB", "abbr": "LD", "abbr_alt": ["DD"], "name": "Lateral direito", "line": "defence", "verified_ptbr": true, "sources": ["https://efootbase.com/pt-BR/wiki/playing-styles/defensive-full-back", "https://habproevolutionsoccer.blogspot.com/p/traducao-das-posicoes.html"]},
+    {"key": "DMF", "abbr": "VOL", "abbr_alt": ["MDF"], "name": "Volante", "line": "midfield", "verified_ptbr": true, "sources": ["https://www.terra.com.br/gameon/dicas-e-tutoriais/efootball-2027-os-melhores-estilos-de-jogo-ofensivos-para-criar-mais-chances-de-gol,1720182aded7ba63cff6ab6e60c3159bhqq1mjtf.html", "https://habproevolutionsoccer.blogspot.com/p/traducao-das-posicoes.html"]},
+    {"key": "CMF", "abbr": "MLG", "abbr_alt": ["MC"], "name": "Meia de ligação (meia central)", "line": "midfield", "verified_ptbr": true, "sources": ["https://www.terra.com.br/gameon/dicas-e-tutoriais/efootball-2027-os-melhores-estilos-de-jogo-ofensivos-para-criar-mais-chances-de-gol,1720182aded7ba63cff6ab6e60c3159bhqq1mjtf.html", "https://habproevolutionsoccer.blogspot.com/p/traducao-das-posicoes.html"]},
+    {"key": "LMF", "abbr": "MLE", "abbr_alt": [], "name": "Meia lateral esquerdo", "line": "midfield", "verified_ptbr": false, "sources": ["https://habproevolutionsoccer.blogspot.com/p/traducao-das-posicoes.html"]},
+    {"key": "RMF", "abbr": "MLD", "abbr_alt": [], "name": "Meia lateral direito", "line": "midfield", "verified_ptbr": false, "sources": ["https://habproevolutionsoccer.blogspot.com/p/traducao-das-posicoes.html"]},
+    {"key": "AMF", "abbr": "MAT", "abbr_alt": ["MO"], "name": "Meia atacante", "line": "midfield", "verified_ptbr": true, "sources": ["https://www.terra.com.br/gameon/dicas-e-tutoriais/efootball-2027-os-melhores-estilos-de-jogo-ofensivos-para-criar-mais-chances-de-gol,1720182aded7ba63cff6ab6e60c3159bhqq1mjtf.html", "https://efootbase.com/pt-BR/players/114808/52870779093112"]},
+    {"key": "LWF", "abbr": "AE", "abbr_alt": ["PTE"], "name": "Ponta esquerda", "line": "attack", "verified_ptbr": true, "sources": ["https://efootbase.com/pt-PT/players/40352/88032870964640", "https://habproevolutionsoccer.blogspot.com/p/traducao-das-posicoes.html"]},
+    {"key": "RWF", "abbr": "AD", "abbr_alt": ["PTD"], "name": "Ponta direita", "line": "attack", "verified_ptbr": false, "sources": ["https://habproevolutionsoccer.blogspot.com/p/traducao-das-posicoes.html"]},
+    {"key": "SS", "abbr": "SA", "abbr_alt": [], "name": "Segundo atacante", "line": "attack", "verified_ptbr": true, "sources": ["https://www.terra.com.br/gameon/dicas-e-tutoriais/efootball-2027-os-melhores-estilos-de-jogo-ofensivos-para-criar-mais-chances-de-gol,1720182aded7ba63cff6ab6e60c3159bhqq1mjtf.html", "https://habproevolutionsoccer.blogspot.com/p/traducao-das-posicoes.html"]},
+    {"key": "CF", "abbr": "CA", "abbr_alt": ["AC"], "name": "Centroavante", "line": "attack", "verified_ptbr": false, "sources": ["https://habproevolutionsoccer.blogspot.com/p/traducao-das-posicoes.html", "https://gameoverdrive.com.br/efootball-2027-melhores-formacoes-taticas/"]}
+  ],
+  "instructions": [
+    {
+      "key": "anchoring",
+      "name": "Âncora",
+      "name_en": "Anchoring",
+      "side": "attack",
+      "target": "own_player",
+      "max_per_side": 2,
+      "status": "active",
+      "description": "O jogador mantém a posição central e não se desloca; indicado para meia ou volante central.",
+      "verified_ptbr": false,
+      "sources": [
+        "https://gamingonphone.com/guides/efootball-2025-a-complete-guide-for-individual-instructions/",
+        "https://emagtrends.com/pt/guia-completo-para-instrucoes-individuais-no-efootball-2025/",
+        "https://angmokio.uk/complete-explanation-of-individual-instructions-in-efootball-2026/"
+      ]
+    },
+    {
+      "key": "defensive",
+      "name": "Defensivo",
+      "name_en": "Defensive",
+      "side": "attack",
+      "target": "own_player",
+      "max_per_side": 2,
+      "status": "active",
+      "description": "O jogador não avança no ataque e recua para ajudar a defender enquanto o time está com a bola.",
+      "verified_ptbr": false,
+      "sources": [
+        "https://gamingonphone.com/guides/efootball-2025-a-complete-guide-for-individual-instructions/",
+        "https://www.arenadosgames.com.br/2026/06/taticas-de-efootball-formacoes-secretas.html"
+      ]
+    },
+    {
+      "key": "attacking",
+      "name": "Ofensiva",
+      "name_en": "Attacking / Offensive",
+      "side": "attack",
+      "target": "own_player",
+      "max_per_side": 2,
+      "status": "removed",
+      "removed_in": "v6.0.0",
+      "description": "REMOVIDA na v6.0.0: o jogador atuava de forma mais ofensiva e não recuava para defender.",
+      "verified_ptbr": true,
+      "sources": [
+        "https://www.konami.com/efootball/pt-br/page/v6/versioninfo_v6-00",
+        "https://www.konami.com/efootball/en-us/page/v6/versioninfo_v6-00"
+      ]
+    },
+    {
+      "key": "tight_marking",
+      "name": "Marcação cerrada",
+      "name_en": "Tight Marking",
+      "side": "defence",
+      "target": "opponent_player",
+      "max_per_side": 2,
+      "status": "active",
+      "description": "O defensor escolhido fecha o espaço do adversário marcado; um companheiro próximo pode assumir a marcação, o que pode abrir lacunas.",
+      "verified_ptbr": false,
+      "sources": [
+        "https://gamingonphone.com/guides/efootball-2025-a-complete-guide-for-individual-instructions/",
+        "https://angmokio.uk/complete-explanation-of-individual-instructions-in-efootball-2026/",
+        "https://emagtrends.com/pt/guia-completo-para-instrucoes-individuais-no-efootball-2025/"
+      ]
+    },
+    {
+      "key": "man_marking",
+      "name": "Marcação individual",
+      "name_en": "Man Marking",
+      "side": "defence",
+      "target": "opponent_player",
+      "max_per_side": 2,
+      "status": "active",
+      "description": "Versão mais rígida da marcação cerrada: o jogador escolhido persegue o adversário marcado o tempo todo, e só ele o marca.",
+      "verified_ptbr": false,
+      "sources": [
+        "https://gamingonphone.com/guides/efootball-2025-a-complete-guide-for-individual-instructions/",
+        "https://angmokio.uk/complete-explanation-of-individual-instructions-in-efootball-2026/",
+        "https://emagtrends.com/pt/guia-completo-para-instrucoes-individuais-no-efootball-2025/"
+      ]
+    },
+    {
+      "key": "counter_target",
+      "name": "Pivô no contra-ataque",
+      "name_en": "Counter Target",
+      "side": "defence",
+      "target": "own_player",
+      "max_per_side": 2,
+      "status": "active",
+      "description": "O jogador não recua e fica à frente da defesa, ajudando o time a escapar da marcação no contra-ataque.",
+      "verified_ptbr": false,
+      "alt_names": ["Alvo do contra-ataque"],
+      "sources": [
+        "https://www.arenadosgames.com.br/2026/06/taticas-de-efootball-formacoes-secretas.html",
+        "https://gamingonphone.com/guides/efootball-2025-a-complete-guide-for-individual-instructions/",
+        "https://emagtrends.com/pt/guia-completo-para-instrucoes-individuais-no-efootball-2025/"
+      ]
+    },
+    {
+      "key": "deep_line",
+      "name": "Defesa recuada",
+      "name_en": "Deep Line",
+      "side": "defence",
+      "target": "own_player",
+      "max_per_side": 2,
+      "status": "removed",
+      "removed_in": "v6.0.0",
+      "description": "REMOVIDA na v6.0.0: o jogador recuava para apoiar a defesa, mesmo contra um contra-ataque rápido.",
+      "verified_ptbr": true,
+      "sources": [
+        "https://www.konami.com/efootball/pt-br/page/v6/versioninfo_v6-00",
+        "https://www.konami.com/efootball/en-us/page/v6/versioninfo_v6-00"
+      ]
+    }
+  ],
+  "manager_proficiency": {
+    "name": "Proficiência de estilo de jogo (técnico/jogadores)",
+    "description": "O técnico tem uma nota em cada estilo de jogo da equipe e os jogadores têm proficiência de 0 a 99 em cada estilo; quanto maior a proficiência no estilo escolhido, maior o nível de estilo do time e os bônus de atributos recebidos por todos os jogadores.",
+    "verified_ptbr": false,
+    "sources": [
+      "https://gameoverdrive.com.br/efootball-2027-melhores-formacoes-taticas/",
+      "https://gamemarket.gg/news/efootball/efootball-team-playstyles-explained-how-each-tactic-works"
+    ]
+  },
+  "notes": [
+    "NENHUMA fonte oficial da Konami pt-BR lista os estilos de jogador ou as instruções individuais em texto (a lista completa do v6.0.0 está em imagem). Nomes pt-BR vêm das notas de versão pt-BR da Konami (poucos termos), do Terra GameOn (jun-out/2026) e da wiki eFootBase pt-BR. efootbase.com retornou 403 ao fetch direto; seus nomes foram lidos via resultados de busca.",
+    "verified_ptbr=true significa: o nome pt-BR foi visto em fonte pt-BR; 'confidence' separa high (nome e mapeamento claros) de medium (mapeamento para o nome inglês inferido pela descrição). verified_ptbr=false com confidence low = tradução proposta, SEM fonte pt-BR; confirme no jogo antes de usar como rótulo exibido.",
+    "Mapeamentos inferidos pela descrição (medium): Atacante-Pivô=Deep-lying Forward; Meia versátil=Box-to-Box; Primeiro volante=Anchor Man; O Destruidor=The Destroyer; Atacante surpresa=Extra Frontman; Lateral ofensivo=Offensive Full-back; Lateral atacante=Full-back Finisher; Goleiro construtor=Offensive Goalkeeper; Goleiro adiantado=Sweeper GK (estilo defensivo de goleiro do v6.0.0).",
+    "Estilos sem nome pt-BR encontrado (traduções propostas, low): Dummy Runner, Roaming Flank, Build Up, Defensive Goalkeeper e os defensivos Front Line Poacher, Attack Outlet, All-Action Defender, Pass Disruptor, Covering Role, High Line Master.",
+    "A eFootBase pt-BR mostra, como estilos defensivos de cartas, os nomes 'Marcador Forte' e 'Defensor Recuado' (além de 'O Destruidor' e 'Básico'), e a Konami/busca citou 'Defensor Criativo'. Não consegui mapear esses nomes para os equivalentes ingleses (provavelmente alguns dos defensivos v6.0.0 acima, p.ex. Pass Disruptor/High Line Master/All-Action Defender). Confirmar no jogo. 'Básico' = estilo padrão quando o jogador não tem estilo compatível.",
+    "Lista inglesa de estilos: 22 estilos 'clássicos' (ef-labo, fifplay) + 13 defensivos adicionais do v6.0.0 (cptnpes cita 20 ofensivos e 13 defensivos; Box-to-Box e Anchor Man aparecem nas duas listas). Fontes não confirmam estilos removidos; no v6.0.0 o ajuste de IA removeu o efeito que reduzia a participação defensiva do 'Clássico nº 10'. Konami v6.0.0 também diz que nomes de habilidades e estilos foram alterados em alguns idiomas, então rótulos pt-BR podem ter mudado.",
+    "Um jogador pode ter um estilo ofensivo, um defensivo ou ambos (v6.0.0). O estilo só vale nas posições compatíveis; fora delas o jogador age como 'Básico'. Exemplo da Konami: Artilheiro (ataque) + Pressão no ataque (defesa).",
+    "Há também um sistema separado de 'estilos de jogo da IA' (Trickster, Mazing Run, Speeding Bullet, Incisive Run, Long Ball Expert, Early Crosser, Long Ranger) — não coletado em pt-BR e provavelmente irrelevante para a análise de partidas.",
+    "Estilos de equipe: 'Contra-ataque' = Long Ball Counter (Konami pt-BR v6.0.0 cita 'Contra-ataque' e estilo novo 'Sobreposição'/Overload). O estilo Long Ball aparece como 'Bola longa' (BlueStacks) ou 'Passe longo' (Game Overdrive); o rótulo exato do jogo não foi confirmado.",
+    "Posições: abreviações pt-BR confirmadas em fontes específicas de eFootball: MAT, SA, VOL, MLG (Terra), LE/LD e MAT (eFootBase), AE (eFootBase, carta 'Neymar Jr 84 AE'). GO, ZC, MLE, MLD, CA, AD e PTE/PTD vêm de blogs de tradução do PES (não eFootball); CF pode aparecer como CA ou AC. Para ponta o jogo/eFootBase usa AE/AD (PTE/PTD é variante de blogs). MC é a abreviação genérica de meia central; o Terra usa MLG para CMF.",
+    "Instruções individuais — limites: gamingonphone (eFootball 2025) diz explicitamente 2 jogadores na seção ofensiva e 2 na defensiva, no máximo 4 no total (slots Ataque 1/Ataque 2/Defesa 1/Defesa 2); angmokio (fev/2026) sugere os mesmos 4 slots mas sem declarar o limite. Um mesmo jogador pode receber todas as instruções. O limite de 2 por lado (não 2 por instrução) coincide com o que o usuário descreve.",
+    "Marcação cerrada e Marcação individual exigem escolher também um adversário a marcar (target = opponent_player). Fontes divergem sobre quando podem ser definidas: gamingonphone/angmokio dizem que Man Marking (e talvez Tight Marking) só pode ser definida no plano de jogo antes do jogo/na tela da partida; outros guias dizem que pode ser definida durante a partida. Não resolvido.",
+    "Mudanças no v6.0.0 (Konami pt-BR): as instruções 'Ofensiva' e 'Defesa recuada' foram REMOVIDAS de Instruções individuais no Plano de jogo. Restam hoje: ataque = Âncora/Ancoragem e Defensivo; defesa = Marcação cerrada, Marcação individual e Pivô/Alvo no contra-ataque. Guias em inglês de 2025 e o angmokio (fev/2026) ainda listam as removidas — estão desatualizados.",
+    "Nomes pt-BR das instruções restantes NÃO foram confirmados em fonte oficial: emagtrends (tradução automática de 2025) usa 'Ancoragem', 'Marcação apertada', 'Marcação de homem', 'Alvo do contador'; o Arena dos Games (jun/2026) cita 'Defensivo' e 'Pivô no Contra-Ataque'. Escolhi os nomes mais naturais em pt-BR; confirmar no jogo.",
+    "Proficiência: o conceito (nota do técnico por estilo de equipe + proficiência 0-99 dos jogadores por estilo → nível de estilo do time → bônus de atributos) vem de guias de comunidade; o Game Overdrive (2027) confirma que a proficiência do técnico no estilo escolhido continua importante. Não há página oficial pt-BR da Konami explicando isso.",
+    "Konami v6.0.0 também adicionou 'Formação fluída' (formações de ataque/defesa distintas) e técnicos com duas 'Combinações' — relevante para análise de partidas mas fora do escopo do catálogo."
+  ]
+}

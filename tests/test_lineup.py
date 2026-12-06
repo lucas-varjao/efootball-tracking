@@ -1,0 +1,101 @@
+"""Reading the lineup, Titulares and individual-instructions screens.
+
+The fixture holds RapidOCR boxes (1080p pixels, the overlay line dropped) of
+keyframes from the BAR x BAR online match: Titulares (30 s), the opponent's
+lineup (37 s), the own lineup with the instructions panel (43, 52, 55 s), two
+tight-marking detail pages (46, 51 s) and the own lineup after the team style
+was changed (57 s).
+"""
+
+import json
+from pathlib import Path
+
+import pytest
+
+from efootball_tracking import lineup
+from efootball_tracking.gamestats import Box
+
+FIXTURE = Path(__file__).parent / "fixtures" / "lineup-bar-online.json"
+FRAMES = {f["t"]: [Box(*b) for b in f["boxes"]] for f in json.loads(FIXTURE.read_text())}
+
+
+def test_opponent_lineup():
+    s = lineup.parse_screen(FRAMES[37.0], 37.0)
+    assert (s.team, s.tab, s.formation, s.style, s.coach) == (
+        "b", "", "4-1-3-2", "Contra-ataque rápido", "Antonio Conte")
+    by_name = {c.name: c for c in s.cards}
+    assert len(s.cards) == 11
+    assert (by_name["Raphinha"].position, by_name["Raphinha"].rating) == ("MLE", 102)
+    # Aubameyang's position label was not read: the card comes from its name plate.
+    assert by_name["P. E. Aubameyang"].position == ""
+    assert by_name["Joan García"].position == "GO"
+
+
+def test_own_lineup_and_layout():
+    s = lineup.parse_screen(FRAMES[52.0], 52.0)
+    assert (s.team, s.tab, s.formation, s.style) == ("a", "defence", "4-2-1-3", "Posse de bola")
+    assert {c.position for c in s.cards} >= {"GO", "ZC", "LD", "VOL", "MLG", "MAT", "SA", "CA"}
+    assert lineup.parse_screen(FRAMES[57.0], 57.0).style == "Contra-ataque rápido"
+
+
+def test_starters_list():
+    rows = lineup.parse_starters(FRAMES[30.0])
+    assert len(rows) == 11
+    assert rows[0] == (1, "Joan García")
+    assert (22, "Pau Cubarsí") in rows and (25, "P. E. Aubameyang") in rows
+    assert lineup.parse_starters(FRAMES[37.0]) == []
+
+
+def test_instruction_slots_and_details():
+    assert lineup.parse_slots(FRAMES[52.0]) == {
+        "attack1": "Defensivo", "attack2": "Defensivo",
+        "defence1": "Marcação pressão", "defence2": "Marcação pressão"}
+    assert lineup.parse_detail(FRAMES[46.0]) == ("Marcação pressão", "Lamine Yamal")
+    assert lineup.parse_detail(FRAMES[51.0]) == ("Marcação pressão", "Raphinha")
+    # The panel next to the lineup is not a detail page (a card label sits where the title would).
+    assert lineup.parse_detail(FRAMES[43.0]) is None
+    assert lineup.parse_detail(FRAMES[55.0]) is None
+
+
+def test_detect_takes_the_last_settings_before_kickoff():
+    det = lineup.detect(list(FRAMES.items()), kickoff=60.0)
+    a, b = det.teams["a"], det.teams["b"]
+    assert a.style == "Contra-ataque rápido"          # changed at 57 s, just before leaving
+    assert b.coach == "Antonio Conte" and len(b.cards) == 11
+    numbers = {c.name: c.number for c in a.cards}
+    assert numbers["Pau Cubarsí"] == 22 and numbers["Gavi"] == 6
+    assert sorted(numbers.values()) == [1, 6, 9, 10, 15, 18, 19, 21, 22, 23, 25]
+    assert [(s.slot, s.instruction, s.player) for s in det.slots] == [
+        ("attack1", "Defensivo", None), ("attack2", "Defensivo", None),
+        ("defence1", "Marcação pressão", "Lamine Yamal"), ("defence2", "Marcação pressão", "Raphinha")]
+    assert det.changes == []
+
+
+def test_detect_reports_changes_after_kickoff():
+    det = lineup.detect(list(FRAMES.items()), kickoff=56.0)
+    assert det.teams["a"].style == "Posse de bola"
+    assert [(c.t, c.team, c.what, c.value) for c in det.changes] == [(57.0, "a", "style", "Contra-ataque rápido")]
+
+
+def test_match_roles_by_shape():
+    # A 4-4-2 on the lineup pitch (x across, y up) and the same shape as report roles,
+    # numbered in a different order, stretched (the screen is not to scale).
+    shape = [(0.5, 0.05), (0.15, 0.3), (0.38, 0.25), (0.62, 0.25), (0.85, 0.3),
+             (0.15, 0.55), (0.38, 0.5), (0.62, 0.5), (0.85, 0.55), (0.4, 0.8), (0.6, 0.8)]
+    x0, y0, x1, y1 = lineup.PITCH
+    cards = [lineup.Card("GO" if i == 0 else "", f"p{i}", None, x0 + x * (x1 - x0), y1 - y * (y1 - y0), 0)
+             for i, (x, y) in enumerate(shape)]
+    order = [1, 5, 3, 2, 4, 9, 7, 6, 8, 11, 10]            # role of each card
+    roles = {r: (5 + shape[i][1] * 80, shape[i][0] * 60) for i, r in enumerate(order)}
+    assert lineup.match_roles(cards, roles) == dict(enumerate(order))
+    assert lineup.match_roles(cards[:5], roles) == {}
+
+
+VIDEO = Path("data/raw/2026-12-05_22-40-50.mp4")
+
+
+@pytest.mark.skipif(not VIDEO.exists(), reason="recording not present")
+def test_candidates_find_the_menus():
+    times = lineup.candidates(str(VIDEO))
+    assert {30.0, 37.0, 52.0} <= set(times)
+    assert len(times) < 200                  # gameplay is filtered out

@@ -91,7 +91,43 @@ export interface Report {
   possession: Possession[];
   quality: Record<string, number>;
   game: GameScreen[];
+  lineups: Lineups;
 }
+
+/** A player card of a lineup screen, read by OCR. x/y place it on the lineup
+ *  pitch (0..1, y = 0 at the team's own goal line); role is the report role it matched. */
+export interface LineupCard {
+  position: string;
+  name: string;
+  number: number | null;
+  rating: number | null;
+  x: number;
+  y: number;
+  role: number | null;
+  image: string | null;
+}
+
+export interface Lineup {
+  team: TeamKey;
+  coach: string | null;
+  coach_image: string | null;
+  style: string | null;
+  layout: 'attack' | 'defence' | '';
+  formation: string | null;
+  formation_attack: string | null;
+  formation_defence: string | null;
+  players: LineupCard[];
+}
+
+export interface Lineups {
+  teams: Lineup[];
+  instructions: { slot: string; instruction: string; player: string | null }[];
+  /** Settings seen changed after kickoff. what: style, formation[_attack|_defence], a slot, target:<instruction>. */
+  changes: { t_s: number; team: TeamKey; what: string; value: string }[];
+}
+
+/** URL of a card or coach image stored by efb-match. */
+export const mediaUrl = (path: string) => `/media/${path.split('/').map(encodeURIComponent).join('/')}`;
 
 /** The game's possession of radar team `t` on a screen (percent), if it was read. */
 export function gamePossession(screen: GameScreen | undefined, teams: Team[], t: TeamKey): number | null {

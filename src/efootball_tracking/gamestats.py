@@ -54,6 +54,7 @@ class Screen:
     home_goals: int | None
     away_goals: int | None
     stats: list[tuple[str, float, float]] = field(default_factory=list)  # name, home, away
+    coaches: list[str] = field(default_factory=list)                     # [home, away] under the table
 
     def value(self, names: tuple[str, ...]) -> tuple[float, float] | None:
         for name, h, a in self.stats:
@@ -81,6 +82,7 @@ def parse(boxes: list[Box], t: float = 0.0) -> Screen | None:
     mid = title.cx
     numbers = [(b, v) for b in boxes if (v := _number(b.text)) is not None]
     stats = []
+    last = title.cy
     for label in sorted((b for b in boxes if _number(b.text) is None and abs(b.cx - mid) < 120
                          and b.cy >= title.cy - ROW_TOL), key=lambda b: b.cy):
         row = [(b, v) for b, v in numbers if abs(b.cy - label.cy) < ROW_TOL]
@@ -90,13 +92,27 @@ def parse(boxes: list[Box], t: float = 0.0) -> Screen | None:
             h = max(left, key=lambda bv: bv[0].cx)[1]       # the ones nearest the label
             a = min(right, key=lambda bv: bv[0].cx)[1]
             stats.append((label.text.strip(), h, a))
+            last = label.cy
     # Score: the two numbers on the row of team names above the moment line.
     marker = next(b for b in boxes if any(k in _norm(b.text) for k in MOMENTS))
     above = [(b, v) for b, v in numbers
              if 10 < marker.cy - b.cy < 100 and abs(b.cx - mid) < 200 and v < 30]
     score = sorted(above, key=lambda bv: bv[0].cx)
     home_goals, away_goals = (int(score[0][1]), int(score[-1][1])) if len(score) >= 2 else (None, None)
-    return Screen(moment, t, home_goals, away_goals, stats)
+    return Screen(moment, t, home_goals, away_goals, stats, _coaches(boxes, mid, last))
+
+
+def _coaches(boxes: list[Box], mid: float, last: float) -> list[str]:
+    """The coaches' names: the first row under the table with a name on each side of the middle."""
+    below = sorted((b for b in boxes if _number(b.text) is None and b.cy > last + ROW_TOL
+                    and abs(b.cx - mid) < 400), key=lambda b: b.cy)
+    for b in below:
+        row = [x for x in below if abs(x.cy - b.cy) < ROW_TOL]
+        left = [x for x in row if x.x1 <= mid + 10]
+        right = [x for x in row if x.x0 >= mid - 10]
+        if left and right:
+            return [max(left, key=lambda x: x.x1).text.strip(), min(right, key=lambda x: x.x0).text.strip()]
+    return []
 
 
 def keyframe_times(video: str) -> list[float]:

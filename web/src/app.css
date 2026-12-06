@@ -98,3 +98,39 @@ button {
   white-space: nowrap;
   z-index: 10;
 }
+input,
+select,
+textarea {
+  background: var(--surface-0);
+  color: var(--text-primary);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 4px 6px;
+  font: inherit;
+}
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+button:focus-visible {
+  outline: 2px solid var(--team-a);
+  outline-offset: 1px;
+}
+.btn {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 5px 12px;
+}
+.btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.btn.primary {
+  background: var(--team-a);
+  border-color: var(--team-a);
+  color: #fff;
+  font-weight: 600;
+}
+.btn.danger {
+  color: #ff8a80;
+}

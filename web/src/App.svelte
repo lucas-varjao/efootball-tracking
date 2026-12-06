@@ -1,8 +1,20 @@
 <script lang="ts">
-  import { getReport, listMatches, type Half, type MatchSummary, type Phase, type TeamKey } from './lib/api';
+  import {
+    getReport,
+    listMatches,
+    mediaUrl,
+    type Half,
+    type MatchSummary,
+    type Phase,
+    type Report,
+    type TeamKey,
+  } from './lib/api';
+  import CatalogPage from './lib/CatalogPage.svelte';
   import FormationPitch from './lib/FormationPitch.svelte';
   import GameStats from './lib/GameStats.svelte';
   import HeatmapPitch from './lib/HeatmapPitch.svelte';
+  import LineupsCard from './lib/LineupsCard.svelte';
+  import MatchSheet from './lib/MatchSheet.svelte';
   import PhaseTable from './lib/PhaseTable.svelte';
   import PossessionBar from './lib/PossessionBar.svelte';
   import Quality from './lib/Quality.svelte';
@@ -11,19 +23,36 @@
 
   const matches = listMatches();
 
-  let selectedId = $state(decodeURIComponent(location.hash.replace(/^#\/?/, '')));
+  // Routes: #/<id> (analysis), #/<id>/ficha (match sheet), #/catalogo.
+  type View = 'report' | 'sheet' | 'catalog';
+  function parseHash(): { view: View; id: string } {
+    const h = decodeURIComponent(location.hash.replace(/^#\/?/, ''));
+    if (h === 'catalogo') return { view: 'catalog', id: '' };
+    const [id = '', sub] = h.split('/');
+    return { view: sub === 'ficha' ? 'sheet' : 'report', id };
+  }
+  let route = $state(parseHash());
   let half = $state<Half>(0);
   let phase = $state<Phase>('all');
   let focus = $state<{ team: TeamKey; role: number | null }>({ team: 'a', role: null });
   let metric = $state<MetricKey | 'possession'>('line_height');
   let formTeam = $state<TeamKey | 'both'>('both');
+  let faces = $state(true);
 
   function choose(list: MatchSummary[]): string {
-    return list.some((m) => m.id === selectedId) ? selectedId : (list[0]?.id ?? '');
+    return list.some((m) => m.id === route.id) ? route.id : (list[0]?.id ?? '');
   }
-  function select(id: string) {
-    selectedId = id;
-    history.replaceState(null, '', `#/${encodeURIComponent(id)}`);
+  function go(id: string, view: View) {
+    route = { id, view };
+    location.hash = view === 'catalog' ? '#/catalogo' : `#/${encodeURIComponent(id)}${view === 'sheet' ? '/ficha' : ''}`;
+  }
+  // Player of each report role, from the lineup screen.
+  function players(rep: Report) {
+    const m = new Map<string, { name: string; image: string | null }>();
+    for (const l of rep.lineups.teams)
+      for (const p of l.players)
+        if (p.role !== null) m.set(`${l.team}-${p.role}`, { name: p.name, image: p.image && mediaUrl(p.image) });
+    return m;
   }
   const title = (m: MatchSummary) => {
     const [a, b] = ['home', 'away'].map((s) => m.teams.find((t) => t.side === s)?.code ?? '?');
@@ -36,7 +65,7 @@
   const metrics: (MetricKey | 'possession')[] = ['line_height', 'length', 'width', 'area', 'possession'];
 </script>
 
-<svelte:window onhashchange={() => (selectedId = decodeURIComponent(location.hash.replace(/^#\/?/, '')))} />
+<svelte:window onhashchange={() => (route = parseHash())} />
 
 <main>
   {#await matches}
@@ -45,10 +74,10 @@
     {@const id = choose(list)}
     <header>
       <h1>Relatório tático</h1>
-      {#if list.length}
+      {#if list.length && route.view !== 'catalog'}
         <label>
           <span class="muted">Partida</span>
-          <select value={id} onchange={(e) => select(e.currentTarget.value)}>
+          <select value={id} onchange={(e) => go(e.currentTarget.value, route.view)}>
             {#each list as m (m.id)}
               <option value={m.id}>{title(m)}</option>
             {/each}
@@ -56,7 +85,9 @@
         </label>
       {/if}
     </header>
-    {#if !list.length}
+    {#if route.view === 'catalog'}
+      <CatalogPage />
+    {:else if !list.length}
       <p class="muted">Nenhuma partida processada. Rode <code>uv run efb-match build &lt;id&gt;</code>.</p>
     {:else}
       {#key id}
@@ -82,6 +113,29 @@
             <h3 class="muted small">Posse de bola</h3>
             <PossessionBar rows={rep.possession} teams={rep.teams} game={rep.game} />
           </section>
+
+          <nav class="seg tabs" aria-label="Seções da partida">
+            <button aria-pressed={route.view === 'report'} onclick={() => go(id, 'report')}>Análise</button>
+            <button aria-pressed={route.view === 'sheet'} onclick={() => go(id, 'sheet')}>Ficha da partida</button>
+          </nav>
+
+          {#if route.view === 'sheet'}
+            <section class="card">
+              <h2>Ficha da partida</h2>
+              <p class="muted small">
+                Jogadores, posições, estilos e instruções individuais usados. A ficha fica guardada à parte do
+                relatório: reprocessar a gravação não a apaga.
+              </p>
+              <MatchSheet {id} teams={rep.teams} />
+            </section>
+          {:else}
+          {#if rep.lineups.teams.length}
+            <section class="card">
+              <h2>Escalações</h2>
+              <p class="muted small">Lidas das telas do jogo antes do início (técnico, cartas, formação e estilo do time).</p>
+              <LineupsCard lineups={rep.lineups} teams={rep.teams} />
+            </section>
+          {/if}
 
           <div class="filters">
             <div class="seg" role="group" aria-label="Tempo">
@@ -111,6 +165,9 @@
                     <button aria-pressed={formTeam === t.team} onclick={() => (formTeam = t.team)}>{t.code}</button>
                   {/each}
                 </div>
+                {#if rep.lineups.teams.some((l) => l.players.some((p) => p.role !== null))}
+                  <label class="muted small check"><input type="checkbox" bind:checked={faces} /> rostos e nomes</label>
+                {/if}
               </div>
               <FormationPitch
                 roles={rep.roles.filter(
@@ -119,6 +176,7 @@
                 teams={rep.teams}
                 selected={focus}
                 onselect={(team, role) => (focus = { team, role })}
+                players={faces ? players(rep) : undefined}
               />
               <div class="legend">
                 {#each rep.teams as t (t.team)}
@@ -188,6 +246,7 @@
             <h2>Qualidade dos dados</h2>
             <Quality q={rep.quality} />
           </section>
+          {/if}
         {:catch err}
           <p class="muted">Erro ao carregar o relatório: {err.message}</p>
         {/await}
@@ -269,6 +328,19 @@
     align-items: center;
     gap: 12px;
     flex-wrap: wrap;
+  }
+  .tabs {
+    justify-self: start;
+  }
+  .tabs button {
+    padding: 8px 18px;
+    font-weight: 600;
+  }
+  .check {
+    display: flex;
+    gap: 4px;
+    align-items: center;
+    margin: 0;
   }
   .link {
     background: none;

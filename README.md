@@ -16,7 +16,8 @@ Então tudo sai do vídeo da partida, gravado com o OBS e processado depois:
    borda clara) e o time pela cor, aprendida em cada partida. Dá a posição de
    cada um em cada frame, sem homografia. É a base das métricas táticas.
 2. **HUD:** placar e relógio por OCR, para alinhar o vídeo ao tempo de jogo.
-3. **Telas do jogo:** escalação, formação e estatísticas pós-jogo por OCR.
+3. **Telas do jogo:** escalação (com as imagens das cartas e dos técnicos),
+   formação, instruções individuais e estatísticas por OCR.
 4. **Vídeo principal (depois):** bola e eventos (passes, desarmes, finalizações).
 
 ## Roadmap
@@ -31,6 +32,13 @@ Então tudo sai do vídeo da partida, gravado com o OBS e processado depois:
 - [x] MVP: métricas de bloco (altura da linha, comprimento, largura, área)
 - [x] MVP: posse de bola estimada e mapa de calor por função
 - [x] MVP: dashboard (Go + Svelte) com campinho 2D
+- [x] Escalações lidas das telas do jogo: técnicos, cartas (com imagem),
+      estilo do time, formações, números e instruções individuais
+- [x] Ficha da partida (jogadores, estilos, posições, marcação pressão,
+      instruções de ataque) e catálogo editável de estilos e instruções
+- [ ] Estilos de jogo dos jogadores lidos da tela de detalhes da carta
+- [ ] Ficha por tempo (mudanças no intervalo) e substituições
+- [ ] Análise por instrução (ex.: mapa de calor de quem recebeu "Defensivo")
 - [ ] Relógio e placar do HUD; descarte de replays e cortes de câmera
 - [ ] Eventos e rede de passes
 - [ ] Comparação entre partidas
@@ -59,6 +67,33 @@ lado da estimada; o painel de qualidade traz a diferença.
 Erro da posse estimada contra a do jogo (1º tempo / partida): Avispa x
 Udinese +1,4 / +3,0 pontos; Barcelona x Barcelona (online) −4,3 / −5,0. As
 formações sem a bola batem com a tela de escalação.
+
+### Escalações
+
+O `build` também lê as telas de antes do jogo: a escalação dos dois times
+(cartas, nomes, posições), técnico, estilo de jogo do time, formação com e
+sem a bola, números da lista de titulares e os quatro slots de instrução
+individual (ataque 1/2, defesa 1/2), com o alvo da marcação pressão. Vale o
+que estava configurado no apito inicial; o que muda depois (por exemplo o
+estilo trocado no último segundo do menu) aparece como mudança, com o tempo.
+As imagens das cartas e dos técnicos ficam em `data/media/<id>/` e aparecem
+no dashboard, também como rostos na formação média.
+
+### Ficha da partida
+
+Na aba **Ficha da partida** de cada análise ficam as informações que o vídeo
+não dá ou que precisam de confirmação: jogadores usados com posição e estilo
+de jogo, estilo do time e formação dos dois lados, e as instruções
+individuais (quem recebeu "Defensivo" nos slots de ataque, em quem foi a
+marcação pressão). Antes de salvar, a ficha vem preenchida com o que foi
+lido das telas; os estilos dos seus jogadores vêm das fichas anteriores.
+
+O **catálogo** (`#/catalogo`) guarda estilos de time, estilos de jogador,
+posições e instruções em pt-BR e pode ser editado no app quando a Konami
+lançar novos. A carga inicial veio de uma pesquisa com fontes
+(`tools/catalog/research.json`) corrigida pelos nomes vistos nas telas do
+jogo; os nomes ainda não vistos no jogo dizem "a confirmar" na descrição.
+Os dados digitados ficam em `data/efb-app.sqlite`.
 
 ## Gravação
 

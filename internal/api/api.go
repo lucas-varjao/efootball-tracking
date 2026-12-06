@@ -9,23 +9,50 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/lucas-varjao/efootball-tracking/internal/app"
 	"github.com/lucas-varjao/efootball-tracking/internal/store"
 )
 
 type Server struct {
 	store *store.Store
+	app   *app.App
 	web   fs.FS
+	media fs.FS
 }
 
-func New(s *store.Store, web fs.FS) *Server { return &Server{store: s, web: web} }
+// New serves the report store s, the app database a, the built Svelte app web
+// and the card and coach images in media (paths as stored in the report).
+func New(s *store.Store, a *app.App, web, media fs.FS) *Server {
+	return &Server{store: s, app: a, web: web, media: media}
+}
 
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/matches", s.matches)
 	mux.HandleFunc("GET /api/matches/{id}", s.report)
 	mux.HandleFunc("GET /api/matches/{id}/heatmaps", s.heatmaps)
+	mux.HandleFunc("GET /api/matches/{id}/sheet", s.getSheet)
+	mux.HandleFunc("PUT /api/matches/{id}/sheet", s.putSheet)
+	mux.HandleFunc("GET /api/catalog", s.catalog)
+	mux.HandleFunc("PUT /api/catalog/{kind}/{key}", s.putItem)
+	mux.HandleFunc("DELETE /api/catalog/{kind}/{key}", s.deleteItem)
+	mux.Handle("GET /media/", http.StripPrefix("/media/", files(s.media)))
 	mux.Handle("GET /", spa(s.web))
 	return mux
+}
+
+// files serves regular files only (no directory listings).
+func files(dir fs.FS) http.Handler {
+	h := http.FileServerFS(dir)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		st, err := fs.Stat(dir, r.URL.Path)
+		if err != nil || st.IsDir() {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Cache-Control", "no-cache") // a rebuild rewrites the crops in place
+		h.ServeHTTP(w, r)
+	})
 }
 
 func (s *Server) matches(w http.ResponseWriter, r *http.Request) {
@@ -53,8 +80,11 @@ func (s *Server) heatmaps(w http.ResponseWriter, r *http.Request) {
 
 func reply(w http.ResponseWriter, r *http.Request, v any, err error) {
 	switch {
-	case errors.Is(err, store.ErrNotFound):
+	case errors.Is(err, store.ErrNotFound), errors.Is(err, app.ErrNotFound):
 		http.Error(w, err.Error(), http.StatusNotFound)
+		return
+	case errors.Is(err, app.ErrInvalid):
+		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	case err != nil:
 		slog.ErrorContext(r.Context(), "request failed", "path", r.URL.Path, "err", err)
