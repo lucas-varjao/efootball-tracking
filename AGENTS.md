@@ -69,7 +69,10 @@ See `README.md` (Portuguese) for the approach and roadmap.
 - Dashboard: Go (`cmd/efb-dash`, `internal/store`, `internal/api`) serves the
   report API read-only and the Svelte 5 app (`web/`, embedded from
   `web/dist`). `make dash` builds both, `make serve` runs it on
-  `127.0.0.1:8765`, `make test` runs every test. The Go tests build their
+  `127.0.0.1:8765`, `make test` runs every test. To see the dashboard without
+  recordings, `make devdb` writes 300 made-up matches to `data/dev/efb.sqlite`
+  (`devdb.py`: every table, one match in ten without a full-time score) and
+  `make serve-dev` serves them on `127.0.0.1:8766` with processing off. The Go tests build their
   database from `src/efootball_tracking/schema.sql`: change the schema there and
   bump `SCHEMA_VERSION` (Python) and `SchemaVersion` (Go) together.
   - `/media/` serves `data/media` (`-media`): card and coach crops.
@@ -130,8 +133,17 @@ uv run efb-match build <id>         # report again from the extracted positions 
   and pipeline in one image, ffmpeg with dav1d, OCR models baked in, uid
   1000). `.github/workflows/publish-images.yml` runs `make check` and
   publishes `VERSION` and `latest` on every relevant push to `main` (secrets
-  `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN`). Bump `VERSION` to release; `make
-  deploy` rolls it out at once (else the Image Updater does it within 1 h).
+  `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN`).
+- Every merge to `main` that the workflow publishes deploys itself: the
+  cluster tracks the digest of `latest`, and `deploy-watch` on the devbox
+  (`~/homelab-gitops/scripts/deploy-watch`, every minute) rolls it out within
+  a minute of the workflow ending (about 3 min for the workflow, under 1 min
+  for the rollout). No version bump and no `make deploy` needed. After a
+  merge, check it reached https://ef.lvarjao.dev: `journalctl --user -u
+  deploy-watch` on the devbox shows the deploy, and
+  `~/.local/state/deploy-watch/efootball-tracking` the last run deployed.
+  `VERSION` is only a label for a release; `make deploy` still forces a
+  deploy of that tag.
 - Cluster: `~/homelab-gitops/gitops/apps/efootball-tracking`, at
   `https://ef.lvarjao.dev` (LAN only). Volumes: `/srv/homelab/pv/efootball-tracking`
   -> `/srv/efb/data` (databases, media, caches) and `/mnt/hdd/efootball` ->
