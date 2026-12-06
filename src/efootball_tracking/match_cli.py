@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import os
 import sys
 import time
 from contextlib import closing
@@ -11,7 +12,9 @@ import cv2
 import numpy as np
 import pandas as pd
 
-from . import gamestats, lineup, radar, recordings, report, store, track
+from . import cli as radar_cli
+from . import gamestats, lineup, meta, radar, recordings, report, store, track
+from . import palette as pal
 from .video import probe_fps, read_frames
 
 
@@ -22,10 +25,20 @@ def _paths(rec_id: str) -> dict[str, Path]:
             "ball": Path(f"data/tracks/{rec_id}.ball.parquet")}
 
 
+NO_MATCH = 3          # exit status of `process` for a recording without a match
+MIN_RADAR_S = 60.0    # less radar than this is menus or a clip, not a match
+
+
+def stage(name: str) -> None:
+    """Progress for the dashboard's queue, which reads the lines starting with "@"."""
+    print(f"@stage {name}", flush=True)
+
+
 def build(args: argparse.Namespace) -> None:
     p = _paths(args.id)
-    rec = recordings.load(args.id)
-    fps = probe_fps(str(p["video"])) if p["video"].exists() else 60.0
+    have_video = p["video"].exists()
+    fps = probe_fps(str(p["video"])) if have_video else 60.0
+    stage("tracking")
     t0 = time.monotonic()
     positions = pd.read_parquet(args.positions or p["positions"])
     tr = track.track(positions, fps)
@@ -37,18 +50,27 @@ def build(args: argparse.Namespace) -> None:
     rep.quality["tracking_s"] = t1 - t0
     rep.quality["analysis_s"] = time.monotonic() - t1
     duration = float(positions["t"].max() - positions["t"].min()) if len(positions) else 0.0
+    kickoff = _kickoff(positions, fps)
+    stage("telas")
     screens = []
-    if not args.no_game_stats and p["video"].exists():
+    if not args.no_game_stats and have_video:
         t2 = time.monotonic()
         screens = gamestats.for_video(str(p["video"]), refresh=args.refresh_game_stats)
         rep.quality["game_stats_s"] = time.monotonic() - t2
-        rep.quality.update(_possession_check(rec, rep, screens))
     det = None
-    if not args.no_lineups and p["video"].exists():
+    if not args.no_lineups and have_video:
         t3 = time.monotonic()
-        kickoff = _kickoff(positions, fps)
-        det = _lineups(rec, rep, screens, p["video"], Path(args.media), args.refresh_lineups, kickoff)
+        det = lineup.detect(lineup.read(str(p["video"]), refresh=args.refresh_lineups), kickoff)
         rep.quality["lineups_s"] = time.monotonic() - t3
+    found = _recording(args.id, screens, det, p["video"] if have_video else None, kickoff,
+                       float(positions["t"].max()) if len(positions) else 0.0)
+    rec = meta.apply(found.recording, meta.load_overrides(args.meta))
+    for note in found.notes:
+        print("@note", note, flush=True)
+    rep.quality.update(_possession_check(rec, rep, screens))
+    if det is not None:
+        _lineups(rec, rep, screens, det, p["video"], Path(args.media))
+    stage("gravando")
     with closing(store.connect(Path(args.db))) as con:
         store.save(con, rec, rep, duration, screens, det)
     for s in screens:
@@ -99,10 +121,47 @@ def _kickoff(positions: pd.DataFrame, fps: float, span: float = 10.0) -> float |
     return float(t[ok[0]]) if len(ok) else float(t[0])
 
 
+def _recording(rec_id: str, screens: list[gamestats.Screen], det: lineup.Detected | None,
+               video: Path | None, kickoff: float | None, end: float) -> meta.Found:
+    """The catalogue's entry when it lists the recording, else what the recording shows."""
+    if recordings.listed(rec_id):
+        return meta.Found(recordings.load(rec_id))
+    codes, colours = {}, {}
+    if video is not None:
+        reader = gamestats.Reader()
+        codes = meta.hud_codes([reader.boxes(gamestats._frame(str(video), t))
+                                for t in meta.hud_times(kickoff, end)])
+        colours = {k: meta.radar_hex(v) for k, v in pal.for_video(str(video)).centres.items()}
+    return meta.infer(rec_id, screens, det, codes, colours)
+
+
+def process(args: argparse.Namespace) -> None:
+    """A new recording end to end: radar positions (unless already extracted),
+    then build. Exits with NO_MATCH when the radar barely shows."""
+    p = _paths(args.id)
+    if args.refresh or not p["positions"].exists():
+        stage("radar")
+        try:
+            radar_cli.extract(argparse.Namespace(
+                video=str(p["video"]), output=str(p["positions"]), start=0.0, duration=None, every=1,
+                recalibrate=args.refresh, jobs=args.jobs, debug_video=None))
+        except pal.NoRadar as e:
+            print("no match:", e, flush=True)
+            sys.exit(NO_MATCH)
+    fps = probe_fps(str(p["video"]))
+    frames = pd.read_parquet(p["positions"], columns=["frame"])["frame"].nunique()
+    if frames < MIN_RADAR_S * fps:
+        print(f"no match: the radar shows for {frames / fps:.0f} s", flush=True)
+        sys.exit(NO_MATCH)
+    args.positions = None
+    args.refresh_game_stats = args.refresh_lineups = args.refresh
+    args.no_game_stats = args.no_lineups = False
+    build(args)
+
+
 def _lineups(rec: recordings.Recording, rep: report.Report, screens: list[gamestats.Screen],
-             video: Path, media: Path, refresh: bool, kickoff: float | None) -> lineup.Detected:
-    """Lineup screens -> cards (with crops and report roles), coaches, instructions."""
-    det = lineup.detect(lineup.read(str(video), refresh=refresh), kickoff)
+             det: lineup.Detected, video: Path, media: Path) -> None:
+    """Card crops, report roles and coaches for the lineups read on the screens."""
     lineup.save_images(str(video), det, media, rec.id)
     # Coaches' names also sit under the stats table (home, away).
     coaches = next((s.coaches for s in screens if len(s.coaches) == 2), [])
@@ -115,7 +174,6 @@ def _lineups(rec: recordings.Recording, rep: report.Report, screens: list[gamest
                       & (rep.roles["phase"] == lineup.LAYOUT_PHASE[t.tab])]
         for i, role in lineup.match_roles(t.cards, {int(x.role): (x.x, x.y) for x in r.itertuples()}).items():
             t.cards[i].role = role
-    return det
 
 
 def lineups(args: argparse.Namespace) -> None:
@@ -208,18 +266,29 @@ def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(prog="efb-match", description=__doc__)
     sub = ap.add_subparsers(required=True)
 
-    b = sub.add_parser("build", help="track, analyse and store one recording")
-    b.add_argument("id", help="recording id (recordings.toml)")
+    def common(sp: argparse.ArgumentParser) -> None:
+        sp.add_argument("id", help="recording id: data/raw/<id>.mp4")
+        sp.add_argument("--db", default=str(store.DB))
+        sp.add_argument("--media", default="data/media", help="card and coach images go here")
+        sp.add_argument("--meta", help="JSON of corrections typed in the dashboard (see meta.apply)")
+
+    b = sub.add_parser("build", help="track, analyse and store one recording (positions extracted)")
+    common(b)
     b.add_argument("--positions", help="default data/positions/<id>.parquet")
-    b.add_argument("--db", default=str(store.DB))
     b.add_argument("--no-game-stats", action="store_true",
                    help="skip reading the game's stats screens (OCR, ~45 s, cached)")
     b.add_argument("--refresh-game-stats", action="store_true", help="read them again")
     b.add_argument("--no-lineups", action="store_true",
                    help="skip reading the lineup / instructions screens (OCR, cached)")
     b.add_argument("--refresh-lineups", action="store_true", help="read them again")
-    b.add_argument("--media", default="data/media", help="card and coach images go here")
     b.set_defaults(func=build)
+
+    pr = sub.add_parser("process", help="a new recording end to end: radar, analysis, screens")
+    common(pr)
+    pr.add_argument("--refresh", action="store_true", help="extract and read everything again")
+    pr.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) // 2),
+                    help="parallel radar processes (default: half the CPUs)")
+    pr.set_defaults(func=process)
 
     lu = sub.add_parser("lineup", help="print what the lineup screens give (no report, no images)")
     lu.add_argument("id")

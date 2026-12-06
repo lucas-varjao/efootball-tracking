@@ -55,6 +55,7 @@ class Screen:
     away_goals: int | None
     stats: list[tuple[str, float, float]] = field(default_factory=list)  # name, home, away
     coaches: list[str] = field(default_factory=list)                     # [home, away] under the table
+    teams: list[str] = field(default_factory=list)                       # [home, away] beside the score
 
     def value(self, names: tuple[str, ...]) -> tuple[float, float] | None:
         for name, h, a in self.stats:
@@ -99,7 +100,23 @@ def parse(boxes: list[Box], t: float = 0.0) -> Screen | None:
              if 10 < marker.cy - b.cy < 100 and abs(b.cx - mid) < 200 and v < 30]
     score = sorted(above, key=lambda bv: bv[0].cx)
     home_goals, away_goals = (int(score[0][1]), int(score[-1][1])) if len(score) >= 2 else (None, None)
-    return Screen(moment, t, home_goals, away_goals, stats, _coaches(boxes, mid, last))
+    return Screen(moment, t, home_goals, away_goals, stats, _coaches(boxes, mid, last), _teams(boxes, mid, marker))
+
+
+def spaced(name: str) -> str:
+    """OCR drops the space between words in big type: "FCBarcelona" -> "FC Barcelona"."""
+    return re.sub(r"(?<=[a-zà-ÿ])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-zà-ÿ])", " ", name.strip())
+
+
+def _teams(boxes: list[Box], mid: float, marker: Box) -> list[str]:
+    """The team names on the score row, above the moment line: [home, away]."""
+    row = [b for b in boxes if _number(b.text) is None and 10 < marker.cy - b.cy < 100
+           and 120 < abs(b.cx - mid) < 700 and sum(c.isalpha() for c in b.text) >= 3]
+    left = [b for b in row if b.cx < mid]
+    right = [b for b in row if b.cx > mid]
+    if not (left and right):
+        return []
+    return [spaced(max(left, key=lambda b: b.cx).text), spaced(min(right, key=lambda b: b.cx).text)]
 
 
 def _coaches(boxes: list[Box], mid: float, last: float) -> list[str]:

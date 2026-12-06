@@ -26,6 +26,10 @@ MIN_MAX_DIST = 35.0
 MIN_RING_VOTES = 10    # frames with the selection ring away from the ball
 
 
+class NoRadar(RuntimeError):
+    """Too few radar dots to learn the team colours: the recording has no match."""
+
+
 @dataclass
 class Palette:
     centres: dict[str, list[float]]   # team -> Lab centre
@@ -74,7 +78,7 @@ def calibrate(video: str, every: int = 30, max_frames: int = 200) -> Palette:
         if used >= max_frames:
             break
     if len(fills) < 20:
-        raise RuntimeError(f"{video}: only {len(fills)} clear dots in {used} radar frames")
+        raise NoRadar(f"{video}: only {len(fills)} clear dots in {used} radar frames")
     data = np.array(fills, np.float32)
     crit = (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 50, 0.1)
     _, labels, centres = cv2.kmeans(data, 2, None, crit, 5, cv2.KMEANS_PP_CENTERS)
