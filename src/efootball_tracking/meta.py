@@ -29,7 +29,7 @@ from .recordings import Recording, Team
 
 # Scoreboard of the HUD (1080p): the home code left of the score, the away code right of it.
 HUD = {"home": (100, 55, 270, 100), "away": (320, 55, 490, 100)}
-CODE = re.compile(r"[A-Z]{3}")
+CODE = re.compile(r"[A-Z]{2,3}")      # custom teams can have two letters ("SP")
 HUD_FRAMES = 9
 NAME_RATIO = 0.85                       # difflib ratio for a lineup panel text to name a team
 OWN = "Lucas"
