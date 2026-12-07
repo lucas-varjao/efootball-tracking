@@ -230,6 +230,32 @@
   },
   {
    "kind": "player_style",
+   "key": "basic",
+   "name": "Básico",
+   "group": "both",
+   "description": "Estilo padrão, sem especialização; vale para qualquer posição.",
+   "active": true,
+   "positions": [
+    "gk",
+    "cb",
+    "lb",
+    "rb",
+    "dmf",
+    "cmf",
+    "lmf",
+    "rmf",
+    "amf",
+    "lwf",
+    "rwf",
+    "ss",
+    "cf"
+   ],
+   "sort": 0,
+   "abbr": "",
+   "target": ""
+  },
+  {
+   "kind": "player_style",
    "key": "goal_poacher",
    "name": "Artilheiro",
    "group": "attack",
@@ -238,7 +264,7 @@
    ],
    "description": "Artilheiro voraz que parte pra cima do último zagueiro.",
    "active": true,
-   "sort": 0,
+   "sort": 1,
    "abbr": "",
    "target": ""
   },
@@ -254,7 +280,7 @@
    ],
    "description": "Jogador que atrai a defesa para criar espaços a serem explorados por outros jogadores.",
    "active": true,
-   "sort": 1,
+   "sort": 2,
    "abbr": "",
    "target": ""
   },
@@ -268,7 +294,7 @@
    ],
    "description": "Artilheiro que fica na grande área esperando pela bola.",
    "active": true,
-   "sort": 2,
+   "sort": 3,
    "abbr": "",
    "target": ""
   },
@@ -283,7 +309,7 @@
    ],
    "description": "Um jogador que se posiciona nas laterais para receber passes e corta para dentro quando surge uma chance.",
    "active": true,
-   "sort": 3,
+   "sort": 4,
    "abbr": "",
    "target": ""
   },
@@ -298,7 +324,7 @@
    ],
    "description": "Posiciona-se em uma linha alta para iniciar ataques e também tenta o gol quando a chance surge.",
    "active": true,
-   "sort": 4,
+   "sort": 5,
    "abbr": "",
    "target": ""
   },
@@ -315,23 +341,6 @@
     "cmf"
    ],
    "description": "Jogador com ótima visão de gol que avança em qualquer oportunidade.",
-   "active": true,
-   "sort": 5,
-   "abbr": "",
-   "target": ""
-  },
-  {
-   "kind": "player_style",
-   "key": "box_to_box",
-   "name": "Meia versátil",
-   "group": "attack",
-   "positions": [
-    "rmf",
-    "lmf",
-    "cmf",
-    "dmf"
-   ],
-   "description": "Um jogador que cobre cada pedaço do campo durante todos os 90 minutos.",
    "active": true,
    "sort": 6,
    "abbr": "",
@@ -551,6 +560,23 @@
   },
   {
    "kind": "player_style",
+   "key": "box_to_box",
+   "name": "Meia versátil",
+   "group": "both",
+   "positions": [
+    "rmf",
+    "lmf",
+    "cmf",
+    "dmf"
+   ],
+   "description": "Um jogador que cobre cada pedaço do campo durante todos os 90 minutos.",
+   "active": true,
+   "sort": 21,
+   "abbr": "",
+   "target": ""
+  },
+  {
+   "kind": "player_style",
    "key": "destroyer",
    "name": "O destruidor",
    "group": "both",
@@ -563,7 +589,7 @@
    ],
    "description": "Pressiona de forma agressiva quando está perto de um adversário com a bola.",
    "active": true,
-   "sort": 21,
+   "sort": 22,
    "abbr": "",
    "target": ""
   },
@@ -577,7 +603,7 @@
    ],
    "description": "Sai de forma agressiva para fechar os ângulos de chute e reage a bolas lançadas por trás da defesa.",
    "active": true,
-   "sort": 22,
+   "sort": 23,
    "abbr": "",
    "target": ""
   },
@@ -591,7 +617,7 @@
    ],
    "description": "Mantém o posicionamento perto do gol e evita sair de maneira afoita.",
    "active": true,
-   "sort": 23,
+   "sort": 24,
    "abbr": "",
    "target": ""
   },
@@ -603,7 +629,7 @@
    "positions": [],
    "description": "Sem descrição no eFHUB. Sem posições no eFHUB: confira no jogo antes de ativar.",
    "active": false,
-   "sort": 24,
+   "sort": 25,
    "abbr": "",
    "target": ""
   },
@@ -620,7 +646,7 @@
    ],
    "description": "Pressiona de forma agressiva o goleiro e os defensores adversários na linha de ataque.",
    "active": true,
-   "sort": 25,
+   "sort": 26,
    "abbr": "",
    "target": ""
   },
@@ -637,7 +663,7 @@
    ],
    "description": "Observa as linhas de passe do adversário e ocupa espaços de forma inteligente.",
    "active": true,
-   "sort": 26,
+   "sort": 27,
    "abbr": "",
    "target": ""
   },
@@ -655,7 +681,7 @@
    ],
    "description": "Evita defender para poupar energia de acordo com a situação, e continua no ataque esperando uma oportunidade.",
    "active": true,
-   "sort": 27,
+   "sort": 28,
    "abbr": "",
    "target": ""
   },
@@ -673,7 +699,7 @@
    ],
    "description": "Corre profundamente para trás quando o time se defende e reage aos ataques do adversário.",
    "active": true,
-   "sort": 28,
+   "sort": 29,
    "abbr": "",
    "target": ""
   },
@@ -691,7 +717,7 @@
    ],
    "description": "Defende bloqueando ativamente as linhas de passe do adversário.",
    "active": true,
-   "sort": 29,
+   "sort": 30,
    "abbr": "",
    "target": ""
   },
@@ -709,7 +735,7 @@
    ],
    "description": "Faz ativamente a cobertura de companheiros que estejam marcando de perto.",
    "active": true,
-   "sort": 30,
+   "sort": 31,
    "abbr": "",
    "target": ""
   },
@@ -725,7 +751,7 @@
    ],
    "description": "Tenta formar uma linha defensiva eficaz, mantendo a formação intacta quando defende.",
    "active": true,
-   "sort": 31,
+   "sort": 32,
    "abbr": "",
    "target": ""
   },
@@ -742,7 +768,7 @@
    ],
    "description": "Marca um atacante com vontade, limitando o espaço dele.",
    "active": true,
-   "sort": 32,
+   "sort": 33,
    "abbr": "",
    "target": ""
   },
@@ -758,7 +784,7 @@
    ],
    "description": "Marca o atacante a certa distância, tentando proteger o espaço nas costas.",
    "active": true,
-   "sort": 33,
+   "sort": 34,
    "abbr": "",
    "target": ""
   },
@@ -772,7 +798,7 @@
    ],
    "description": "Posiciona-se em uma linha alta e corre para cobrir uma área ampla por trás da defesa.",
    "active": true,
-   "sort": 34,
+   "sort": 35,
    "abbr": "",
    "target": ""
   },
