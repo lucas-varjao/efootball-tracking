@@ -84,6 +84,9 @@ See `README.md` (Portuguese) for the approach and roadmap.
     `data/lineups/<id>.json`; card and coach crops written to
     `data/media/<id>/`. `efb-match build` stores them (`--no-lineups`,
     `--refresh-lineups`).
+  - `cards.py`: card identity across matches from the card's art (see
+    "Lineup screens" below); `efb-match cards-check` against
+    `groundtruth/cards/`.
   - `meta.py`: metadata of a recording not in `recordings.toml`: team names
     beside the score of the stats screen (home left), codes from the HUD
     scoreboard, Lucas's side from the team names on the lineup screens (else
@@ -137,7 +140,9 @@ See `README.md` (Portuguese) for the approach and roadmap.
     player style's `group` is its list (`attack`, `defence`, `both`), and a
     sheet player has `style` (attacking) and `def_style` (defensive).
   - `GET /api/matches/{id}/sheet` returns the saved sheet, or one suggested
-    from the detected lineups (`saved: false`) until it is saved.
+    from the detected lineups (`saved: false`) until it is saved, and `cards`
+    (card id -> crop of this match) for the thumbnails. Sheet players carry
+    `card` (null when typed in).
   - `GET /api/matches` adds each match's `sheet` (`app.SheetSummaries`): null
     until saved, else `missing` (what it lacks, in Portuguese; empty when
     filled in). Only the own side counts: team style, formation, players, and
@@ -259,7 +264,21 @@ uv run efb-match build <id>         # report again from the extracted positions 
   card across frames, one card per name, and the 11 groups with the most
   position labels win (popup texts and club badges have none).
 - Players' playing styles are not on these screens: they come from the match
-  sheet (the dashboard suggests them from earlier sheets).
+  sheet. The dashboard suggests them per card (not per name: a player has
+  several cards with different styles) from the latest sheet with that card.
+- Card identity (`cards.py`): each card's art (rating, position, left column,
+  captain mark, corner triangle and icon bar left out) is located around its
+  reads (`Card.reads`, those with its voted name), kept around their medoid and
+  matched to the registry in the report database (`cards`, `card_signatures`,
+  `lineup_cards`, schema v5): % of the art differing below `cards.MATCH` is
+  the same card. The registry outlives match replacement, so ids are stable
+  and the app's `sheet_players.card_id` can refer to them. Sheets saved before
+  cards get them by name once their match is processed again
+  (`api.knownStyles`). `groundtruth/cards/<id>.json` labels every lineup card
+  of 7 matches (same label = same card version);
+  `uv run efb-match cards-check` compares a built database with it (on them:
+  same card <= 2.4 %, different cards >= 11.2 %). `tests/test_cards.py` runs on
+  frame crops in `tests/fixtures/cards/`.
 - Cards are matched to the report's roles (Hungarian on standardized shapes,
   GO -> role 1) so the average-formation pitch can show faces and names.
 - `tests/test_lineup.py` runs on OCR boxes of BAR x BAR and AVI x UDI frames

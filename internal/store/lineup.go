@@ -30,6 +30,7 @@ type LineupCard struct {
 	Y        float64 `json:"y"`
 	Role     *int    `json:"role"`
 	Image    *string `json:"image"`
+	Card     *int64  `json:"card"` // card identity (cards.py), the same card version across matches
 }
 
 // DetectedInstruction is an individual-instruction slot read from the game.
@@ -69,10 +70,11 @@ func (s *Store) lineups(ctx context.Context, tx *sql.Tx, id string) (Lineups, er
 		return out, err
 	}
 	for i := range out.Teams {
-		err = each(ctx, tx, `SELECT position, name, number, rating, x, y, role, image FROM lineup_players
-			WHERE match_id = ? AND team = ? ORDER BY idx`, []any{id, out.Teams[i].Team}, func(rows *sql.Rows) error {
+		err = each(ctx, tx, `SELECT p.position, p.name, p.number, p.rating, p.x, p.y, p.role, p.image, c.card_id
+			FROM lineup_players p LEFT JOIN lineup_cards c USING (match_id, team, idx)
+			WHERE p.match_id = ? AND p.team = ? ORDER BY p.idx`, []any{id, out.Teams[i].Team}, func(rows *sql.Rows) error {
 			var c LineupCard
-			err := rows.Scan(&c.Position, &c.Name, &c.Number, &c.Rating, &c.X, &c.Y, &c.Role, &c.Image)
+			err := rows.Scan(&c.Position, &c.Name, &c.Number, &c.Rating, &c.X, &c.Y, &c.Role, &c.Image, &c.Card)
 			out.Teams[i].Players = append(out.Teams[i].Players, c)
 			return err
 		})

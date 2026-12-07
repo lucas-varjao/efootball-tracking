@@ -20,6 +20,7 @@ type Player struct {
 	Style    string `json:"style"`     // attacking player_style key; own side only, "" for opp
 	DefStyle string `json:"def_style"` // defensive player_style key; own side only
 	Starter  bool   `json:"starter"`
+	Card     *int64 `json:"card"` // card identity from the lineup screen; null when typed in
 }
 
 // Styles are a player's attacking and defensive playing styles.
@@ -116,9 +117,9 @@ ON CONFLICT (match_id) DO UPDATE SET
 				style, def = "", "" // styles are tracked for the user's players only
 			}
 			if _, err := tx.ExecContext(ctx,
-				`INSERT INTO sheet_players (match_id, side, idx, name, number, position, style, def_style, starter)
-				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-				s.MatchID, side, i, p.Name, p.Number, p.Position, style, def, boolInt(p.Starter)); err != nil {
+				`INSERT INTO sheet_players (match_id, side, idx, name, number, position, style, def_style, starter, card_id)
+				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				s.MatchID, side, i, p.Name, p.Number, p.Position, style, def, boolInt(p.Starter), p.Card); err != nil {
 				return err
 			}
 		}
@@ -162,7 +163,7 @@ FROM sheets WHERE match_id = ?`, matchID).Scan(
 
 func loadPlayers(ctx context.Context, tx *sql.Tx, s *Sheet) error {
 	rows, err := tx.QueryContext(ctx,
-		`SELECT side, name, number, position, style, def_style, starter FROM sheet_players WHERE match_id = ? ORDER BY side, idx`, s.MatchID)
+		`SELECT side, name, number, position, style, def_style, starter, card_id FROM sheet_players WHERE match_id = ? ORDER BY side, idx`, s.MatchID)
 	if err != nil {
 		return err
 	}
@@ -172,7 +173,7 @@ func loadPlayers(ctx context.Context, tx *sql.Tx, s *Sheet) error {
 		var p Player
 		var number sql.NullInt64
 		var starter int
-		if err := rows.Scan(&side, &p.Name, &number, &p.Position, &p.Style, &p.DefStyle, &starter); err != nil {
+		if err := rows.Scan(&side, &p.Name, &number, &p.Position, &p.Style, &p.DefStyle, &starter, &p.Card); err != nil {
 			return err
 		}
 		if number.Valid {
@@ -212,31 +213,67 @@ func loadInstructions(ctx context.Context, tx *sql.Tx, s *Sheet) error {
 	return nil
 }
 
-// KnownStyles maps each own-side player name to their styles: each one (attacking,
-// defensive) from the most recently updated sheet that has it.
-func (a *App) KnownStyles(ctx context.Context) (map[string]Styles, error) {
+// KnownStyles maps each card of the user's players to its styles: each one
+// (attacking, defensive) from the most recently updated sheet that has it.
+func (a *App) KnownStyles(ctx context.Context) (map[int64]Styles, error) {
 	rows, err := a.db.QueryContext(ctx, `
-SELECT p.name, p.style, p.def_style FROM sheet_players p JOIN sheets s ON s.match_id = p.match_id
-WHERE p.side = 'own' AND p.name <> '' AND (p.style <> '' OR p.def_style <> '')
+SELECT p.card_id, p.style, p.def_style FROM sheet_players p JOIN sheets s ON s.match_id = p.match_id
+WHERE p.side = 'own' AND p.card_id IS NOT NULL AND (p.style <> '' OR p.def_style <> '')
 ORDER BY s.updated_at, s.match_id, p.idx`)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	styles := map[string]Styles{}
+	styles := map[int64]Styles{}
 	for rows.Next() {
-		var name, style, def string
-		if err := rows.Scan(&name, &style, &def); err != nil {
+		var card int64
+		var style, def string
+		if err := rows.Scan(&card, &style, &def); err != nil {
 			return nil, err
 		}
-		known := styles[name] // later rows are newer sheets
+		known := styles[card] // later rows are newer sheets
 		if style != "" {
 			known.Style = style
 		}
 		if def != "" {
 			known.DefStyle = def
 		}
-		styles[name] = known
+		styles[card] = known
 	}
 	return styles, rows.Err()
+}
+
+// PlayerRef is a saved sheet's own player.
+type PlayerRef struct {
+	MatchID string
+	Idx     int
+	Name    string
+}
+
+// Uncarded lists the user's players in saved sheets without a card: sheets
+// saved before cards existed, and players typed in by hand.
+func (a *App) Uncarded(ctx context.Context) ([]PlayerRef, error) {
+	rows, err := a.db.QueryContext(ctx,
+		`SELECT match_id, idx, name FROM sheet_players WHERE side = 'own' AND card_id IS NULL ORDER BY match_id, idx`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []PlayerRef
+	for rows.Next() {
+		var p PlayerRef
+		if err := rows.Scan(&p.MatchID, &p.Idx, &p.Name); err != nil {
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}
+
+// SetCard sets the card of a saved sheet's own player.
+func (a *App) SetCard(ctx context.Context, p PlayerRef, card int64) error {
+	_, err := a.db.ExecContext(ctx,
+		`UPDATE sheet_players SET card_id = ? WHERE match_id = ? AND side = 'own' AND idx = ? AND card_id IS NULL`,
+		card, p.MatchID, p.Idx)
+	return err
 }

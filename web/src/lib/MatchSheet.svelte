@@ -3,7 +3,7 @@
   import { teamColour } from './format';
   import SheetInstructions from './SheetInstructions.svelte';
   import SheetTeam from './SheetTeam.svelte';
-  import { getCatalog, getSheet, putSheet, type Instruction, type Item, type Sheet, type SlotKey, type Styles } from './sheet';
+  import { getCatalog, getSheet, putSheet, type Instruction, type Item, type Sheet, type SlotKey } from './sheet';
 
   interface Props {
     id: string;
@@ -19,7 +19,7 @@
   let catalog = $state<Item[]>([]);
   let sheet = $state<Sheet | null>(null);
   let slots = $state<Instruction[]>([]);
-  let knownStyles = $state<Record<string, Styles>>({});
+  let cards = $state.raw<Record<string, string>>({});
   let saved = $state(false);
   let snapshot = $state('');
   let status = $state<{ kind: 'ok' | 'error'; text: string } | null>(null);
@@ -43,7 +43,7 @@
     try {
       const [reply, items] = await Promise.all([getSheet(id), getCatalog()]);
       catalog = items;
-      knownStyles = reply.known_styles;
+      cards = reply.cards;
       saved = reply.saved;
       take(reply.sheet);
     } catch (e) {
@@ -56,8 +56,6 @@
     status = null;
     try {
       const stored = await putSheet(payload());
-      const reply = await getSheet(id);
-      knownStyles = reply.known_styles;
       saved = true;
       take(stored);
       status = { kind: 'ok', text: 'Ficha salva.' };
@@ -93,18 +91,14 @@
     {/if}
   </p>
 
-  <datalist id="known-players">
-    {#each Object.keys(knownStyles) as n (n)}<option value={n}></option>{/each}
-  </datalist>
-
   <div class="cols">
     <section>
       <h3><span class="swatch" style:background={teamColour('a')}></span>Meu time · {own?.name ?? 'a'}</h3>
-      <SheetTeam bind:team={sheet.own} own={true} {catalog} {knownStyles} />
+      <SheetTeam bind:team={sheet.own} own={true} {catalog} {cards} />
     </section>
     <section>
       <h3><span class="swatch" style:background={teamColour('b')}></span>Adversário · {opp?.name ?? 'b'}</h3>
-      <SheetTeam bind:team={sheet.opp} own={false} {catalog} {knownStyles} />
+      <SheetTeam bind:team={sheet.opp} own={false} {catalog} {cards} />
     </section>
   </div>
 

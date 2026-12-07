@@ -1,0 +1,119 @@
+{
+ "match": "2026-12-06_23-03-57",
+ "teams": {
+  "a": [
+   {
+    "idx": 1,
+    "name": "Iker Casillas",
+    "card": "Iker Casillas"
+   },
+   {
+    "idx": 2,
+    "name": "Marco Materazzi",
+    "card": "Marco Materazzi"
+   },
+   {
+    "idx": 3,
+    "name": "Sol Campbell",
+    "card": "Sol Campbell"
+   },
+   {
+    "idx": 4,
+    "name": "Alessa",
+    "card": "Alessandro Nesta"
+   },
+   {
+    "idx": 5,
+    "name": "Achraf Hakimi",
+    "card": "Achraf Hakimi"
+   },
+   {
+    "idx": 6,
+    "name": "Patrick Vieira",
+    "card": "Patrick Vieira"
+   },
+   {
+    "idx": 7,
+    "name": "Emmanuel Petit",
+    "card": "Emmanuel Petit"
+   },
+   {
+    "idx": 8,
+    "name": "ank Lampard",
+    "card": "Frank Lampard"
+   },
+   {
+    "idx": 9,
+    "name": "el Messi",
+    "card": "Lionel Messi"
+   },
+   {
+    "idx": 10,
+    "name": "Neymar Jr",
+    "card": "Neymar Jr"
+   },
+   {
+    "idx": 11,
+    "name": "Thierry Henry",
+    "card": "Thierry Henry"
+   }
+  ],
+  "b": [
+   {
+    "idx": 1,
+    "name": "Oliver Kahn",
+    "card": "Oliver Kahn"
+   },
+   {
+    "idx": 2,
+    "name": "Albert Ferrer",
+    "card": "Albert Ferrer"
+   },
+   {
+    "idx": 3,
+    "name": "",
+    "card": "NED 103 ZC"
+   },
+   {
+    "idx": 4,
+    "name": "Nico Schlotterbeck",
+    "card": "Nico Schlotterbeck"
+   },
+   {
+    "idx": 5,
+    "name": "Adrien Rabiot",
+    "card": "Adrien Rabiot"
+   },
+   {
+    "idx": 6,
+    "name": "Roberto Donadoni",
+    "card": "Roberto Donadoni"
+   },
+   {
+    "idx": 7,
+    "name": "Martín Cáceres",
+    "card": "Martín Cáceres"
+   },
+   {
+    "idx": 8,
+    "name": "Javier Zanetti",
+    "card": "Javier Zanetti"
+   },
+   {
+    "idx": 9,
+    "name": "James Maddison",
+    "card": "James Maddison"
+   },
+   {
+    "idx": 10,
+    "name": "stiano Ronaldo",
+    "card": "Cristiano Ronaldo"
+   },
+   {
+    "idx": 11,
+    "name": "Gabriel Batistuta",
+    "card": "Gabriel Batistuta"
+   }
+  ]
+ }
+}

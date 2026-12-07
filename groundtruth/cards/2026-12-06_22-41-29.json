@@ -1,0 +1,119 @@
+{
+ "match": "2026-12-06_22-41-29",
+ "teams": {
+  "a": [
+   {
+    "idx": 1,
+    "name": "Iker Casillas",
+    "card": "Iker Casillas"
+   },
+   {
+    "idx": 2,
+    "name": "Marco Materazzi",
+    "card": "Marco Materazzi"
+   },
+   {
+    "idx": 3,
+    "name": "Sol Campbell",
+    "card": "Sol Campbell"
+   },
+   {
+    "idx": 4,
+    "name": "Alessa",
+    "card": "Alessandro Nesta"
+   },
+   {
+    "idx": 5,
+    "name": "Achraf Hakimi",
+    "card": "Achraf Hakimi"
+   },
+   {
+    "idx": 6,
+    "name": "Patrick Vieira",
+    "card": "Patrick Vieira"
+   },
+   {
+    "idx": 7,
+    "name": "Emmanuel Petit",
+    "card": "Emmanuel Petit"
+   },
+   {
+    "idx": 8,
+    "name": "Lampard",
+    "card": "Frank Lampard"
+   },
+   {
+    "idx": 9,
+    "name": "Lionel Messi",
+    "card": "Lionel Messi"
+   },
+   {
+    "idx": 10,
+    "name": "Neymar Jr",
+    "card": "Neymar Jr"
+   },
+   {
+    "idx": 11,
+    "name": "Thierry Henry",
+    "card": "Thierry Henry"
+   }
+  ],
+  "b": [
+   {
+    "idx": 1,
+    "name": "Oliver Kahn",
+    "card": "Oliver Kahn"
+   },
+   {
+    "idx": 2,
+    "name": "Roberto Carlos",
+    "card": "Roberto Carlos #104"
+   },
+   {
+    "idx": 3,
+    "name": "Albert Ferrer",
+    "card": "Albert Ferrer"
+   },
+   {
+    "idx": 4,
+    "name": "Virgil van Dijk",
+    "card": "Virgil van Dijk"
+   },
+   {
+    "idx": 5,
+    "name": "T. Alexander-Arnold",
+    "card": "T. Alexander-Arnold"
+   },
+   {
+    "idx": 6,
+    "name": "Xavi",
+    "card": "Xavi"
+   },
+   {
+    "idx": 7,
+    "name": "Xabi Alonso",
+    "card": "Xabi Alonso"
+   },
+   {
+    "idx": 8,
+    "name": "AndrésIniesta",
+    "card": "Andrés Iniesta"
+   },
+   {
+    "idx": 9,
+    "name": "Lionel Messi",
+    "card": "Lionel Messi #PTD"
+   },
+   {
+    "idx": 10,
+    "name": "Neymar Jr",
+    "card": "Neymar Jr #PTE"
+   },
+   {
+    "idx": 11,
+    "name": "Sergio Agüero",
+    "card": "Sergio Agüero"
+   }
+  ]
+ }
+}

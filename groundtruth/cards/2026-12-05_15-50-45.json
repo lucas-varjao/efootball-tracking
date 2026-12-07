@@ -1,0 +1,119 @@
+{
+ "match": "2026-12-05_15-50-45",
+ "teams": {
+  "a": [
+   {
+    "idx": 1,
+    "name": "Iker Casillas",
+    "card": "Iker Casillas"
+   },
+   {
+    "idx": 2,
+    "name": "Alessandro Nesta",
+    "card": "Alessandro Nesta"
+   },
+   {
+    "idx": 3,
+    "name": "Fabio Cannavaro",
+    "card": "Fabio Cannavaro"
+   },
+   {
+    "idx": 4,
+    "name": "Paolo Maldini",
+    "card": "Paolo Maldini"
+   },
+   {
+    "idx": 5,
+    "name": "Cafu",
+    "card": "Cafu"
+   },
+   {
+    "idx": 6,
+    "name": "Patrick Vieira",
+    "card": "Patrick Vieira"
+   },
+   {
+    "idx": 7,
+    "name": "Emmanuel Petit",
+    "card": "Emmanuel Petit"
+   },
+   {
+    "idx": 8,
+    "name": "Kaká",
+    "card": "Kaká"
+   },
+   {
+    "idx": 9,
+    "name": "Thierry Henry",
+    "card": "Thierry Henry"
+   },
+   {
+    "idx": 10,
+    "name": "Lionel Messi",
+    "card": "Lionel Messi"
+   },
+   {
+    "idx": 11,
+    "name": "Diego Costa",
+    "card": "Diego Costa"
+   }
+  ],
+  "b": [
+   {
+    "idx": 1,
+    "name": "Maduka Okoye",
+    "card": "Maduka Okoye"
+   },
+   {
+    "idx": 2,
+    "name": "Oumar Solet",
+    "card": "Oumar Solet"
+   },
+   {
+    "idx": 3,
+    "name": "James Abankwah",
+    "card": "James Abankwah"
+   },
+   {
+    "idx": 4,
+    "name": "",
+    "card": "unknown 78 ZC"
+   },
+   {
+    "idx": 5,
+    "name": "Jesper Karlström",
+    "card": "Jesper Karlström"
+   },
+   {
+    "idx": 6,
+    "name": "Sandi Lovrić",
+    "card": "Sandi Lovrić"
+   },
+   {
+    "idx": 7,
+    "name": "Oier Zarraga",
+    "card": "Oier Zarraga"
+   },
+   {
+    "idx": 8,
+    "name": "Hassane Kamara",
+    "card": "Hassane Kamara"
+   },
+   {
+    "idx": 9,
+    "name": "Mërgim Vojvoda",
+    "card": "Mërgim Vojvoda"
+   },
+   {
+    "idx": 10,
+    "name": "Nicolò Zaniolo",
+    "card": "Nicolò Zaniolo"
+   },
+   {
+    "idx": 11,
+    "name": "Jurgen Ekkelenkamp",
+    "card": "Jurgen Ekkelenkamp"
+   }
+  ]
+ }
+}
