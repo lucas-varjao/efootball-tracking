@@ -198,7 +198,7 @@
                 Jogadores, posições, estilos e instruções individuais usados. A ficha fica guardada à parte do
                 relatório: reprocessar a gravação não a apaga.
               </p>
-              <MatchSheet {id} teams={rep.teams} />
+              <MatchSheet {id} teams={rep.teams} onsaved={loadMatches} />
             </section>
           {:else}
           {#if rep.lineups.teams.length}

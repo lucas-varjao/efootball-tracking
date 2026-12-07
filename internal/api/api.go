@@ -63,11 +63,6 @@ func files(dir fs.FS) http.Handler {
 	})
 }
 
-func (s *Server) matches(w http.ResponseWriter, r *http.Request) {
-	m, err := s.store.Matches(r.Context())
-	reply(w, r, m, err)
-}
-
 func (s *Server) report(w http.ResponseWriter, r *http.Request) {
 	rep, err := s.store.Report(r.Context(), r.PathValue("id"))
 	reply(w, r, rep, err)

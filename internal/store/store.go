@@ -71,6 +71,10 @@ type MatchSummary struct {
 	// opponent quits; the official score of a forfeit can differ) or "" (no score).
 	ScoreSource string  `json:"score_source"`
 	Result      *string `json:"result"` // "win", "draw" or "loss" for team "a" (Lucas's); nil without a score
+	// By team ("a", "b"): formation and team style from the lineup screens.
+	Setup map[string]TeamSetup `json:"setup"`
+	// By team: shots on target from the full-time stats screen; nil without it.
+	ShotsOnTarget map[string]int `json:"shots_on_target"`
 }
 
 // HUDScoreFrom is the game clock (s) the last HUD read must have reached to stand in
@@ -268,6 +272,12 @@ func (s *Store) Matches(ctx context.Context) ([]MatchSummary, error) {
 	}
 	for i := range out {
 		out[i].Result = result(out[i].Teams, out[i].HomeGoals, out[i].AwayGoals)
+	}
+	if err := setups(ctx, tx, out); err != nil {
+		return nil, err
+	}
+	if err := shotsOnTarget(ctx, tx, out); err != nil {
+		return nil, err
 	}
 	return out, nil
 }

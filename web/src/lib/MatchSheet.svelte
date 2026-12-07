@@ -8,8 +8,9 @@
   interface Props {
     id: string;
     teams: Team[];
+    onsaved?: () => void; // the match list shows each sheet's status
   }
-  let { id, teams }: Props = $props();
+  let { id, teams, onsaved }: Props = $props();
 
   const SLOTS: SlotKey[] = ['attack1', 'attack2', 'defence1', 'defence2'];
   const own = $derived(teams.find((t) => t.team === 'a'));
@@ -60,6 +61,7 @@
       saved = true;
       take(stored);
       status = { kind: 'ok', text: 'Ficha salva.' };
+      onsaved?.();
     } catch (e) {
       status = { kind: 'error', text: (e as Error).message };
     } finally {
