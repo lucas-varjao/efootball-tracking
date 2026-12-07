@@ -10,8 +10,9 @@ export interface Filters {
   result: Result | 'none' | '';
   opponent: Opponent | '';
   month: string; // YYYY-MM, or '' for all
+  sheet: 'done' | 'todo' | ''; // todo: no sheet or an incomplete one
 }
-export const emptyFilters = (): Filters => ({ q: '', result: '', opponent: '', month: '' });
+export const emptyFilters = (): Filters => ({ q: '', result: '', opponent: '', month: '', sheet: '' });
 export const filters = $state<Filters>(emptyFilters());
 
 /** When the match was recorded, from its id (YYYY-MM-DD_HH-MM-SS); null for any other id. */
@@ -51,6 +52,23 @@ export function scoreLine(m: MatchSummary): string {
   return m.home_goals !== null ? `${h} ${m.home_goals} x ${m.away_goals} ${a}` : `${h} x ${a}`;
 }
 
+/** How far the match sheet is filled in: positions, team style and formation of both
+ *  teams, and the attacking and defensive styles of Lucas's players. */
+export type SheetState = 'done' | 'partial' | 'none';
+export const sheetState = (m: MatchSummary): SheetState =>
+  !m.sheet ? 'none' : m.sheet.missing.length ? 'partial' : 'done';
+export const SHEET_LABEL: Record<SheetState, string> = {
+  done: 'ficha completa',
+  partial: 'ficha incompleta',
+  none: 'sem ficha',
+};
+export const sheetNote = (m: MatchSummary): string =>
+  !m.sheet
+    ? 'Ficha da partida ainda não salva.'
+    : m.sheet.missing.length
+      ? `Ficha incompleta. Falta: ${m.sheet.missing.join('; ')}.`
+      : 'Ficha completa: posições, estilos dos jogadores, estilo de jogo e formação.';
+
 /** Share of the known possession that was Lucas's team's, 0..1; null when none was measured. */
 export function ownPossession(m: MatchSummary): number | null {
   const total = m.possession_a_s + m.possession_b_s;
@@ -68,6 +86,7 @@ export function passes(m: MatchSummary, f: Filters): boolean {
   if (f.month && monthKey(m.id) !== f.month) return false;
   if (f.opponent && opponentKind(m) !== f.opponent) return false;
   if (f.result && (m.result ?? 'none') !== f.result) return false;
+  if (f.sheet && (sheetState(m) === 'done') !== (f.sheet === 'done')) return false;
   const words = fold(f.q).split(/\s+/).filter(Boolean);
   if (!words.length) return true;
   const hay = fold(

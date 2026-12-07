@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -109,6 +110,37 @@ func TestSheetEndpoints(t *testing.T) {
 	}
 	if got.KnownStyles["Alfa"] != (app.Styles{Style: "oportunista", DefStyle: "pressao"}) {
 		t.Fatalf("known_styles = %v", got.KnownStyles)
+	}
+}
+
+// The match list carries the sheet's status: null until one is saved, then what it lacks.
+func TestMatchesSheetStatus(t *testing.T) {
+	srv := server(t)
+	type item struct {
+		ID    string           `json:"id"`
+		Sheet *app.SheetStatus `json:"sheet"`
+	}
+	var got []item
+	raw := send(t, "GET", srv.URL+"/api/matches", "", 200, &got)
+	if len(got) != 1 || got[0].Sheet != nil || !strings.Contains(raw, `"sheet":null`) {
+		t.Fatalf("before save: %s", raw)
+	}
+
+	url := srv.URL + "/api/matches/m1/sheet"
+	send(t, "PUT", url, `{"own":{"style":"posse_de_bola","formation":"4-2-1-3","players":[
+		{"name":"Alfa","position":"ca","style":"oportunista","def_style":"","starter":true}]},
+		"opp":{"style":"contra_ataque_rapido","formation":"4-4-2","players":[{"name":"Rival","position":"mat","starter":true}]}}`, 200, nil)
+	send(t, "GET", srv.URL+"/api/matches", "", 200, &got)
+	if got[0].Sheet == nil || !slices.Equal(got[0].Sheet.Missing, []string{"estilo defensivo de 1 jogador (seu time)"}) {
+		t.Fatalf("incomplete sheet: %+v", got[0].Sheet)
+	}
+
+	send(t, "PUT", url, `{"own":{"style":"posse_de_bola","formation":"4-2-1-3","players":[
+		{"name":"Alfa","position":"ca","style":"oportunista","def_style":"pressao","starter":true}]},
+		"opp":{"style":"contra_ataque_rapido","formation":"4-4-2","players":[{"name":"Rival","position":"mat","starter":true}]}}`, 200, nil)
+	raw = send(t, "GET", srv.URL+"/api/matches", "", 200, &got)
+	if !strings.Contains(raw, `"sheet":{"missing":[]}`) {
+		t.Fatalf("complete sheet: %s", raw)
 	}
 }
 

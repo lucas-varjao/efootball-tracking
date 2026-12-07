@@ -138,6 +138,11 @@ See `README.md` (Portuguese) for the approach and roadmap.
     sheet player has `style` (attacking) and `def_style` (defensive).
   - `GET /api/matches/{id}/sheet` returns the saved sheet, or one suggested
     from the detected lineups (`saved: false`) until it is saved.
+  - `GET /api/matches` adds each match's `sheet` (`app.SheetStatuses`): null
+    until saved, else `missing` (what it lacks, in Portuguese; empty when
+    filled in). Filled in means both teams have team style, formation, players
+    and every player's position, and every own player (substitutes too) has
+    attacking and defensive styles. The match list shows it and filters on it.
   - Web routes: `#/<id>` (analysis), `#/<id>/ficha` (match sheet),
     `#/catalogo`, `#/fila` (processing).
   - `internal/worker` + the `jobs` and `corrections` tables (`app`): the

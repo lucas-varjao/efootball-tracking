@@ -15,6 +15,9 @@
     rival,
     RESULT_LABEL,
     RESULT_SHORT,
+    SHEET_LABEL,
+    sheetNote,
+    sheetState,
     side,
     when,
   } from './matches.svelte';
@@ -60,6 +63,11 @@
       <button aria-pressed={filters.opponent === 'cpu'} onclick={() => (filters.opponent = 'cpu')}>CPU</button>
       <button aria-pressed={filters.opponent === 'people'} onclick={() => (filters.opponent = 'people')}>Pessoas</button>
     </div>
+    <div class="seg" role="group" aria-label="Ficha da partida">
+      <button aria-pressed={filters.sheet === ''} onclick={() => (filters.sheet = '')}>Todas</button>
+      <button aria-pressed={filters.sheet === 'done'} onclick={() => (filters.sheet = 'done')}>Ficha completa</button>
+      <button aria-pressed={filters.sheet === 'todo'} onclick={() => (filters.sheet = 'todo')}>Ficha pendente</button>
+    </div>
     <select bind:value={filters.month} aria-label="Mês">
       <option value="">Todos os meses</option>
       {#each months as k (k)}<option value={k}>{monthLabel(k)}</option>{/each}
@@ -84,6 +92,7 @@
     <ul>
       {#each g.matches as m (m.id)}
         {@const poss = ownPossession(m)}
+        {@const st = sheetState(m)}
         <li>
           <a class="row" href="#/{encodeURIComponent(m.id)}">
             <span class="muted num">{when(m.id)}</span>
@@ -103,6 +112,9 @@
               <span class="res none" title="Placar não lido">–</span>
             {/if}
             <span class="muted ellipsis" title="{own(m)?.name} contra {rival(m)?.played_by}">contra {rival(m)?.played_by || '?'}</span>
+            <span class="sheet {st}" title={sheetNote(m)}>
+              <span class="dot" aria-hidden="true"></span><span class="txt">{SHEET_LABEL[st]}</span>
+            </span>
             <span class="num muted right">{poss === null ? '' : `posse ${pct(poss)}`}</span>
           </a>
         </li>
@@ -160,7 +172,7 @@
   }
   .row {
     display: grid;
-    grid-template-columns: 150px minmax(120px, 170px) 28px minmax(0, 1fr) 90px;
+    grid-template-columns: 150px minmax(120px, 170px) 28px minmax(0, 1fr) 130px 90px;
     gap: 12px;
     align-items: center;
     padding: 7px 8px;
@@ -206,6 +218,32 @@
   .res.none {
     color: var(--text-secondary);
   }
+  .sheet {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    white-space: nowrap;
+    color: var(--text-secondary);
+  }
+  .sheet .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    border: 1.5px solid currentColor;
+  }
+  .sheet.done {
+    color: #5cb85c;
+  }
+  .sheet.done .dot {
+    background: currentColor;
+  }
+  .sheet.partial {
+    color: #e0a030;
+  }
+  .sheet.partial .dot {
+    background: linear-gradient(90deg, currentColor 50%, transparent 50%);
+  }
   .ellipsis {
     overflow: hidden;
     text-overflow: ellipsis;
@@ -224,10 +262,11 @@
   }
   @media (max-width: 640px) {
     .row {
-      grid-template-columns: 1fr auto 28px;
+      grid-template-columns: 1fr auto 28px auto;
     }
     .row > :nth-child(4),
-    .row > :nth-child(5) {
+    .row > :nth-child(6),
+    .sheet .txt {
       display: none;
     }
   }

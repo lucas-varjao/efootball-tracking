@@ -37,6 +37,8 @@ export interface MatchSummary {
   score_source: 'game' | 'hud' | '';
   /** For team "a" (Lucas's); null without a score. */
   result: Result | null;
+  /** The match sheet: null until one is saved; `missing` is empty when it is filled in. */
+  sheet: { missing: string[] } | null;
 }
 
 export type Result = 'win' | 'draw' | 'loss';
