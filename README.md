@@ -64,6 +64,15 @@ aviso na partida, e "Corrigir times, lado ou adversário" reprocessa com as
 correções. A página Processamento mostra a fila, a etapa de cada gravação e a
 saída de cada processamento, e permite reprocessar.
 
+No cachyos, `scripts/send-recordings.sh` faz a rodada inteira:
+- copia as gravações novas do OBS e confere cada cópia antes de a fila vê-la;
+- espera o processamento;
+- mostra o resultado de cada partida: lado, placar e de onde ele veio, avisos e
+  a comparação com as telas do jogo.
+
+Com `--delete`, apaga do cachyos as gravações já processadas cuja cópia na
+devbox é idêntica. A cópia da devbox não tem backup.
+
 À mão, na devbox:
 
 ```sh
