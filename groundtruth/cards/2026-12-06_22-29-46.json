@@ -1,0 +1,119 @@
+{
+ "match": "2026-12-06_22-29-46",
+ "teams": {
+  "a": [
+   {
+    "idx": 1,
+    "name": "Iker Casillas",
+    "card": "Iker Casillas"
+   },
+   {
+    "idx": 2,
+    "name": "Sol Campbell",
+    "card": "Sol Campbell"
+   },
+   {
+    "idx": 3,
+    "name": "Marco Materazzi",
+    "card": "Marco Materazzi"
+   },
+   {
+    "idx": 4,
+    "name": "Alessa",
+    "card": "Alessandro Nesta"
+   },
+   {
+    "idx": 5,
+    "name": "Cafu",
+    "card": "Cafu"
+   },
+   {
+    "idx": 6,
+    "name": "Patrick Vieira",
+    "card": "Patrick Vieira"
+   },
+   {
+    "idx": 7,
+    "name": "Emmanuel Petit",
+    "card": "Emmanuel Petit"
+   },
+   {
+    "idx": 8,
+    "name": "Lampard",
+    "card": "Frank Lampard"
+   },
+   {
+    "idx": 9,
+    "name": "Lionel Messi",
+    "card": "Lionel Messi"
+   },
+   {
+    "idx": 10,
+    "name": "Neymar Jr",
+    "card": "Neymar Jr"
+   },
+   {
+    "idx": 11,
+    "name": "Thierry Henry",
+    "card": "Thierry Henry"
+   }
+  ],
+  "b": [
+   {
+    "idx": 1,
+    "name": "Iker Casillas",
+    "card": "Iker Casillas"
+   },
+   {
+    "idx": 2,
+    "name": "G. van Bronckhorst",
+    "card": "G. van Bronckhorst"
+   },
+   {
+    "idx": 3,
+    "name": "Sol Campbell",
+    "card": "Sol Campbell"
+   },
+   {
+    "idx": 4,
+    "name": "Leonardo Bonucci",
+    "card": "Leonardo Bonucci"
+   },
+   {
+    "idx": 5,
+    "name": "Lilian Thuram",
+    "card": "Lilian Thuram"
+   },
+   {
+    "idx": 6,
+    "name": "k Vid",
+    "card": "k Vid"
+   },
+   {
+    "idx": 7,
+    "name": "Edgar Davids",
+    "card": "Edgar Davids"
+   },
+   {
+    "idx": 8,
+    "name": "Dennis Bergkamp",
+    "card": "Dennis Bergkamp"
+   },
+   {
+    "idx": 9,
+    "name": "Lionel Messi",
+    "card": "Lionel Messi"
+   },
+   {
+    "idx": 10,
+    "name": "Jude Bellingham",
+    "card": "Jude Bellingham"
+   },
+   {
+    "idx": 11,
+    "name": "Adriano",
+    "card": "Adriano"
+   }
+  ]
+ }
+}

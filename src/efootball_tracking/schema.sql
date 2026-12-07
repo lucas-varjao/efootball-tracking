@@ -245,3 +245,30 @@ CREATE TABLE IF NOT EXISTS frames (
     players    BLOB NOT NULL CHECK (length(players) = 88),
     PRIMARY KEY (match_id, t_s)
 ) STRICT, WITHOUT ROWID;
+
+-- Version 5: card identity (cards.py). The registry outlives the matches it
+-- came from: a match replaced or deleted keeps its cards and signatures, so a
+-- card keeps its id (the dashboard's match sheets refer to it).
+CREATE TABLE IF NOT EXISTS cards (
+    id    INTEGER PRIMARY KEY,
+    name  TEXT NOT NULL,                 -- name read when it was first seen
+    image TEXT                           -- its aligned crop then, under data/media
+) STRICT;
+
+-- The art of a card as seen in one match: 8-bit Lab, 60x90x3 (cards.SIG_SHAPE).
+CREATE TABLE IF NOT EXISTS card_signatures (
+    card_id   INTEGER NOT NULL REFERENCES cards (id),
+    match_id  TEXT NOT NULL,             -- no foreign key: kept when the match goes
+    signature BLOB NOT NULL,
+    PRIMARY KEY (card_id, match_id)
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS lineup_cards (
+    match_id TEXT NOT NULL,
+    team     TEXT NOT NULL,
+    idx      INTEGER NOT NULL,
+    card_id  INTEGER NOT NULL REFERENCES cards (id),
+    distance REAL,                       -- % of the art differing from the card; NULL when new here
+    PRIMARY KEY (match_id, team, idx),
+    FOREIGN KEY (match_id, team, idx) REFERENCES lineup_players (match_id, team, idx) ON DELETE CASCADE
+) STRICT;

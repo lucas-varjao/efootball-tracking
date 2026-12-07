@@ -12,8 +12,8 @@ import cv2
 import numpy as np
 import pandas as pd
 
-from . import cli as radar_cli
 from . import (
+    cards,
     devdb,
     events_check,
     gamestats,
@@ -26,6 +26,7 @@ from . import (
     store,
     track,
 )
+from . import cli as radar_cli
 from . import palette as pal
 from .video import probe_fps, read_frames
 
@@ -91,11 +92,10 @@ def build(args: argparse.Namespace) -> None:
     rep.events = pd.concat([rep.events, _goal_events(rec, rep, goals, tr.ball)], ignore_index=True)
     rep.quality.update(_hud_check(reads, goals, screens, rep))
     rep.quality.update(_passes_check(rec, rep, screens))
-    if det is not None:
-        _lineups(rec, rep, screens, det, p["video"], Path(args.media))
+    seen = _lineups(rec, rep, screens, det, p["video"], Path(args.media)) if det is not None else None
     stage("gravando")
     with closing(store.connect(Path(args.db))) as con:
-        store.save(con, rec, rep, duration, screens, det, reads)
+        store.save(con, rec, rep, duration, screens, det, reads, seen)
     for s in screens:
         print(f"game {s.moment} screen at {s.t:.0f}s: {s.home_goals}-{s.away_goals},",
               f"possession {s.value(gamestats.POSSESSION)}, {len(s.stats)} stats, coaches {s.coaches}")
@@ -269,9 +269,11 @@ def process(args: argparse.Namespace) -> None:
 
 
 def _lineups(rec: recordings.Recording, rep: report.Report, screens: list[gamestats.Screen],
-             det: lineup.Detected, video: Path, media: Path) -> None:
-    """Card crops, report roles and coaches for the lineups read on the screens."""
-    lineup.save_images(str(video), det, media, rec.id)
+             det: lineup.Detected, video: Path, media: Path) -> dict[tuple[str, int], cards.Seen]:
+    """Card art, crops, report roles and coaches for the lineups read on the screens."""
+    frame = lineup.Frames(str(video))
+    seen = cards.read(frame, det.teams)
+    lineup.save_images(frame, det, media, rec.id, {k: s.crop for k, s in seen.items()})
     # Coaches' names also sit under the stats table (home, away).
     coaches = next((s.coaches for s in screens if len(s.coaches) == 2), [])
     for k, tm in rec.teams.items():
@@ -283,6 +285,7 @@ def _lineups(rec: recordings.Recording, rep: report.Report, screens: list[gamest
                       & (rep.roles["phase"] == lineup.LAYOUT_PHASE[t.tab])]
         for i, role in lineup.match_roles(t.cards, {int(x.role): (x.x, x.y) for x in r.itertuples()}).items():
             t.cards[i].role = role
+    return seen
 
 
 def lineups(args: argparse.Namespace) -> None:
@@ -332,6 +335,22 @@ def lineups(args: argparse.Namespace) -> None:
         print(f"slot {s.slot}: {s.instruction}" + (f" -> {s.player}" if s.player else ""))
     for c in det.changes:
         print(f"change at {c.t:.0f}s: team {c.team} {c.what} -> {c.value}")
+
+
+def cards_check(args: argparse.Namespace) -> None:
+    """Card ids stored in the report database against groundtruth/cards/; exit 1 on any merge or split."""
+    truth = {f.stem: json.loads(f.read_text()) for f in sorted(Path(args.truth).glob("*.json"))}
+    with closing(store.connect(Path(args.db))) as con:
+        merges, splits, found = cards.check(con, truth)
+        d = [r[0] for r in con.execute("SELECT distance FROM lineup_cards WHERE distance IS NOT NULL")]
+    labelled = sum(len(cs) for doc in truth.values() for cs in doc["teams"].values())
+    print(f"{found} of {labelled} labelled cards stored; {len(set(merges))} merges, {len(splits)} splits")
+    if d:
+        print(f"distance to the known card: max {max(d):.2f} % (same card below {cards.MATCH} %)")
+    for line in merges + splits:
+        print("  ", line)
+    if merges or splits:
+        raise SystemExit(1)
 
 
 def render(args: argparse.Namespace) -> None:
@@ -426,6 +445,11 @@ def main(argv: list[str] | None = None) -> None:
     lu.add_argument("--fixture", help="write the OCR boxes of --times to this JSON (test fixture)")
     lu.add_argument("--times", default="", help="comma-separated keyframe seconds for --fixture")
     lu.set_defaults(func=lineups)
+
+    cc = sub.add_parser("cards-check", help="stored card identities vs groundtruth/cards/")
+    cc.add_argument("--db", default=str(store.DB))
+    cc.add_argument("--truth", default="groundtruth/cards")
+    cc.set_defaults(func=cards_check)
 
     r = sub.add_parser("render", help="debug video of the tracks over the radar")
     r.add_argument("id")

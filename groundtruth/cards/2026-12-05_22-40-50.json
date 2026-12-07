@@ -1,0 +1,119 @@
+{
+ "match": "2026-12-05_22-40-50",
+ "teams": {
+  "a": [
+   {
+    "idx": 1,
+    "name": "Joan García",
+    "card": "Joan García"
+   },
+   {
+    "idx": 2,
+    "name": "Gerard Martín",
+    "card": "Gerard Martín"
+   },
+   {
+    "idx": 3,
+    "name": "Pau Cubarsí",
+    "card": "Pau Cubarsí"
+   },
+   {
+    "idx": 4,
+    "name": "Andreas Christensen",
+    "card": "Andreas Christensen"
+   },
+   {
+    "idx": 5,
+    "name": "Jules Koundé",
+    "card": "Jules Koundé"
+   },
+   {
+    "idx": 6,
+    "name": "Frenkie de Jong",
+    "card": "Frenkie de Jong"
+   },
+   {
+    "idx": 7,
+    "name": "Gavi",
+    "card": "Gavi"
+   },
+   {
+    "idx": 8,
+    "name": "Diego Maradona",
+    "card": "Diego Maradona"
+   },
+   {
+    "idx": 9,
+    "name": "Lamine Yamal",
+    "card": "Lamine Yamal"
+   },
+   {
+    "idx": 10,
+    "name": "Neymar Jr",
+    "card": "Neymar Jr"
+   },
+   {
+    "idx": 11,
+    "name": "P. E. Aubameyang",
+    "card": "P. E. Aubameyang"
+   }
+  ],
+  "b": [
+   {
+    "idx": 1,
+    "name": "Joan García",
+    "card": "Joan García"
+   },
+   {
+    "idx": 2,
+    "name": "Carles Pr",
+    "card": "Carles Pr"
+   },
+   {
+    "idx": 3,
+    "name": "nou Cubarsí",
+    "card": "Pau Cubarsí #b"
+   },
+   {
+    "idx": 4,
+    "name": "João Cancelo",
+    "card": "João Cancelo"
+   },
+   {
+    "idx": 5,
+    "name": "Ronald Araújo",
+    "card": "Ronald Araújo"
+   },
+   {
+    "idx": 6,
+    "name": "Rodrigo",
+    "card": "Rodrigo"
+   },
+   {
+    "idx": 7,
+    "name": "Lamine Yamal",
+    "card": "Lamine Yamal #red"
+   },
+   {
+    "idx": 8,
+    "name": "Raphinha",
+    "card": "Raphinha"
+   },
+   {
+    "idx": 9,
+    "name": "Pedri",
+    "card": "Pedri"
+   },
+   {
+    "idx": 10,
+    "name": "Robert Lewandowski",
+    "card": "Robert Lewandowski"
+   },
+   {
+    "idx": 11,
+    "name": "P. E. Aubameyang",
+    "card": "P. E. Aubameyang"
+   }
+  ]
+ }
+}

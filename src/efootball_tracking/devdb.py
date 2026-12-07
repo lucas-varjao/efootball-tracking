@@ -134,6 +134,12 @@ def _match(con: sqlite3.Connection, rnd: random.Random, when: datetime, frames: 
                             f"{rnd.choice(NAMES)} {i + 1}", i + 1, rnd.randint(70, 95),
                             y / PITCH_M[1], x / PITCH_M[0], i + 1, None))
         con.executemany("INSERT INTO lineup_players VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", players)
+        for p in players:       # one card per made-up name, so names repeat their card across matches
+            row = con.execute("SELECT id FROM cards WHERE name = ?", (p[4],)).fetchone()
+            card = row[0] if row else con.execute(
+                "INSERT INTO cards (name) VALUES (?) RETURNING id", (p[4],)).fetchone()[0]
+            con.execute("INSERT INTO lineup_cards VALUES (?, ?, ?, ?, ?)",
+                        (mid, team, p[2], card, 0.5 if row else None))
     con.executemany("INSERT INTO lineup_instructions VALUES (?, ?, ?, ?)", [
         (mid, slot, rnd.choice(INSTRUCTIONS), None)
         for slot in ("attack1", "attack2", "defence1", "defence2")])

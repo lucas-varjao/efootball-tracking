@@ -1,0 +1,119 @@
+{
+ "match": "2026-12-06_22-12-15",
+ "teams": {
+  "a": [
+   {
+    "idx": 1,
+    "name": "Iker Casillas",
+    "card": "Iker Casillas"
+   },
+   {
+    "idx": 2,
+    "name": "Marco Materazzi",
+    "card": "Marco Materazzi"
+   },
+   {
+    "idx": 3,
+    "name": "Alessa",
+    "card": "Alessandro Nesta"
+   },
+   {
+    "idx": 4,
+    "name": "Sol Campbell",
+    "card": "Sol Campbell"
+   },
+   {
+    "idx": 5,
+    "name": "Achraf Hakimi",
+    "card": "Achraf Hakimi"
+   },
+   {
+    "idx": 6,
+    "name": "Patrick Vieira",
+    "card": "Patrick Vieira"
+   },
+   {
+    "idx": 7,
+    "name": "Emmanuel Petit",
+    "card": "Emmanuel Petit"
+   },
+   {
+    "idx": 8,
+    "name": "Lampard",
+    "card": "Frank Lampard"
+   },
+   {
+    "idx": 9,
+    "name": "Lionel Messi",
+    "card": "Lionel Messi"
+   },
+   {
+    "idx": 10,
+    "name": "Neymar Jr",
+    "card": "Neymar Jr"
+   },
+   {
+    "idx": 11,
+    "name": "Thierry Henry",
+    "card": "Thierry Henry"
+   }
+  ],
+  "b": [
+   {
+    "idx": 1,
+    "name": "Oliver Kahn",
+    "card": "Oliver Kahn #grey"
+   },
+   {
+    "idx": 2,
+    "name": "Declan Rice",
+    "card": "Declan Rice"
+   },
+   {
+    "idx": 3,
+    "name": "Tony Adams",
+    "card": "Tony Adams"
+   },
+   {
+    "idx": 4,
+    "name": "Noussair Mazraoui",
+    "card": "Noussair Mazraoui"
+   },
+   {
+    "idx": 5,
+    "name": "Dani Carvajal",
+    "card": "Dani Carvajal"
+   },
+   {
+    "idx": 6,
+    "name": "Jordan Henderson",
+    "card": "Jordan Henderson"
+   },
+   {
+    "idx": 7,
+    "name": "Orkun Kökçü",
+    "card": "Orkun Kökçü"
+   },
+   {
+    "idx": 8,
+    "name": "Paul Scholes",
+    "card": "Paul Scholes"
+   },
+   {
+    "idx": 9,
+    "name": "Rui Costa",
+    "card": "Rui Costa"
+   },
+   {
+    "idx": 10,
+    "name": "Lionel Messi",
+    "card": "Lionel Messi #blue"
+   },
+   {
+    "idx": 11,
+    "name": "K. Heinz Rummenigge",
+    "card": "K. Heinz Rummenigge"
+   }
+  ]
+ }
+}

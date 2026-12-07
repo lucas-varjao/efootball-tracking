@@ -124,6 +124,14 @@ estilo trocado no último segundo do menu) aparece como mudança, com o tempo.
 As imagens das cartas e dos técnicos ficam em `data/media/<id>/` e aparecem
 no dashboard, também como rostos na formação média.
 
+Cada carta é identificada pela arte (rosto e fundo), não pelo nome: o mesmo
+jogador tem várias versões de carta, com estilos diferentes, e o OCR corta
+nomes. O `build` compara a arte com o registro de cartas já vistas (tabela
+`cards`) e dá à carta o mesmo id quando é a mesma versão; overall, posição,
+seta de condição, bandeira/escudo e capitão ficam de fora da comparação.
+`uv run efb-match cards-check` confere os ids gravados com as cartas
+revisadas à mão em `groundtruth/cards/`.
+
 ### Ficha da partida
 
 Na aba **Ficha da partida** de cada análise ficam as informações que o vídeo
@@ -132,7 +140,8 @@ dois estilos de jogo (ofensivo e defensivo, como no jogo desde a v6), estilo
 do time e formação dos dois lados, e as instruções individuais (quem recebeu
 "Defensivo" nos slots de ataque, em quem foi a marcação pressão). Antes de
 salvar, a ficha vem preenchida com o que foi lido das telas; os estilos dos
-seus jogadores vêm das fichas anteriores.
+seus jogadores vêm da última ficha com a mesma carta (a miniatura ao lado do
+nome mostra qual), não do nome.
 
 O **catálogo** (`#/catalogo`) guarda estilos de time, estilos de jogador,
 posições e instruções em pt-BR e pode ser editado no app quando a Konami

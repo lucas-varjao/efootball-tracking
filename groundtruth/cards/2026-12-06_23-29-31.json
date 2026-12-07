@@ -1,0 +1,119 @@
+{
+ "match": "2026-12-06_23-29-31",
+ "teams": {
+  "a": [
+   {
+    "idx": 1,
+    "name": "Iker Casillas",
+    "card": "Iker Casillas"
+   },
+   {
+    "idx": 2,
+    "name": "Marco Materazzi",
+    "card": "Marco Materazzi"
+   },
+   {
+    "idx": 3,
+    "name": "Sol Campbell",
+    "card": "Sol Campbell"
+   },
+   {
+    "idx": 4,
+    "name": "Alessandro Nesta",
+    "card": "Alessandro Nesta"
+   },
+   {
+    "idx": 5,
+    "name": "Cafu",
+    "card": "Cafu"
+   },
+   {
+    "idx": 6,
+    "name": "Emmanuel Petit",
+    "card": "Emmanuel Petit"
+   },
+   {
+    "idx": 7,
+    "name": "Patrick Vieira",
+    "card": "Patrick Vieira"
+   },
+   {
+    "idx": 8,
+    "name": "Frank Lampard",
+    "card": "Frank Lampard"
+   },
+   {
+    "idx": 9,
+    "name": "Neymar Jr",
+    "card": "Neymar Jr"
+   },
+   {
+    "idx": 10,
+    "name": "Lionel Messi",
+    "card": "Lionel Messi"
+   },
+   {
+    "idx": 11,
+    "name": "Thierry Henry",
+    "card": "Thierry Henry"
+   }
+  ],
+  "b": [
+   {
+    "idx": 1,
+    "name": "Gregor Kobel",
+    "card": "Gregor Kobel"
+   },
+   {
+    "idx": 2,
+    "name": "Marcel Desailly",
+    "card": "Marcel Desailly"
+   },
+   {
+    "idx": 3,
+    "name": "Frank Rijkaard",
+    "card": "Frank Rijkaard"
+   },
+   {
+    "idx": 4,
+    "name": "G. van Bronckhorst",
+    "card": "G. van Bronckhorst"
+   },
+   {
+    "idx": 5,
+    "name": "Giovanni Di Lorenzo",
+    "card": "Giovanni Di Lorenzo"
+   },
+   {
+    "idx": 6,
+    "name": "Yaya Touré",
+    "card": "Yaya Touré"
+   },
+   {
+    "idx": 7,
+    "name": "Sócrates",
+    "card": "Sócrates"
+   },
+   {
+    "idx": 8,
+    "name": "Karim Adeyemi",
+    "card": "Karim Adeyemi"
+   },
+   {
+    "idx": 9,
+    "name": "Ruud Gullit",
+    "card": "Ruud Gullit"
+   },
+   {
+    "idx": 10,
+    "name": "Sergio Agüero",
+    "card": "Sergio Agüero"
+   },
+   {
+    "idx": 11,
+    "name": "Lamine Yamal",
+    "card": "Lamine Yamal"
+   }
+  ]
+ }
+}

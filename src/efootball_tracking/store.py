@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from . import hud
+from . import cards, hud
 from .gamestats import Screen
 from .lineup import Detected, pitch_xy
 from .metrics import HEAT_CELL
@@ -22,7 +22,7 @@ from .recordings import Recording
 from .report import Report
 
 DB = Path("data/efb.sqlite")
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 
 SCHEMA = (Path(__file__).parent / "schema.sql").read_text()
 
@@ -48,7 +48,7 @@ def _none(v):
 
 def save(con: sqlite3.Connection, rec: Recording, rep: Report, duration_s: float,
          screens: Sequence[Screen] = (), lineups: Detected | None = None,
-         clock: Sequence[hud.Read] = ()) -> None:
+         clock: Sequence[hud.Read] = (), seen: dict[tuple[str, int], cards.Seen] | None = None) -> None:
     con.execute("BEGIN IMMEDIATE")
     try:
         con.execute("DELETE FROM matches WHERE id = ?", (rec.id,))
@@ -79,7 +79,7 @@ def save(con: sqlite3.Connection, rec: Recording, rep: Report, duration_s: float
             con.executemany("INSERT INTO game_stats VALUES (?, ?, ?, ?, ?, ?)", [
                 (rec.id, s.moment, i, name, h, a) for i, (name, h, a) in enumerate(s.stats)])
         if lineups is not None:
-            _save_lineups(con, rec.id, lineups)
+            _save_lineups(con, rec.id, lineups, seen or {})
         _save_v4(con, rec.id, rep, clock)
         con.execute("COMMIT")
     except BaseException:
@@ -113,7 +113,8 @@ def _save_v4(con: sqlite3.Connection, match_id: str, rep: Report, clock: Sequenc
          f.players) for f in rep.frames.itertuples()])
 
 
-def _save_lineups(con: sqlite3.Connection, match_id: str, det: Detected) -> None:
+def _save_lineups(con: sqlite3.Connection, match_id: str, det: Detected,
+                  seen: dict[tuple[str, int], cards.Seen]) -> None:
     for t in det.teams.values():
         con.execute("INSERT INTO lineups VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     (match_id, t.team, t.coach, t.coach_image or None, t.style, t.tab,
@@ -122,6 +123,12 @@ def _save_lineups(con: sqlite3.Connection, match_id: str, det: Detected) -> None
         con.executemany("INSERT INTO lineup_players VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", [
             (match_id, t.team, i + 1, c.position, c.name, c.number, c.rating, *pitch_xy(c), c.role,
              c.image or None) for i, c in enumerate(t.cards)])
+    images = {(t.team, i + 1): c.image for t in det.teams.values() for i, c in enumerate(t.cards) if c.image}
+    ids = cards.assign(con, match_id, seen, images)
+    con.executemany("INSERT INTO lineup_cards VALUES (?, ?, ?, ?, ?)",
+                    [(match_id, team, idx, cid, d) for (team, idx), (cid, d) in ids.items()])
+    for (team, idx), (cid, d) in ids.items():
+        det.teams[team].cards[idx - 1].card_id, det.teams[team].cards[idx - 1].card_distance = cid, d
     con.executemany("INSERT INTO lineup_instructions VALUES (?, ?, ?, ?)",
                     [(match_id, s.slot, s.instruction, s.player) for s in det.slots])
     con.executemany("INSERT OR IGNORE INTO lineup_changes VALUES (?, ?, ?, ?, ?)",

@@ -65,6 +65,9 @@ class Card:
     number: int | None = None
     image: str = ""                     # path under the media dir, once saved
     role: int | None = None             # report role matched to the card (match_roles)
+    reads: list[tuple[float, float, float]] = field(default_factory=list)  # (t, x, y) of every read of it
+    card_id: int | None = None          # card identity (cards.assign)
+    card_distance: float | None = None  # to the known card it matched; None for a new card
 
 
 @dataclass
@@ -269,9 +272,12 @@ def _merge(screens: list[Screen]) -> TeamLineup:
         name = _vote([c.name for c in g])
         src = max((c for c in g if c.name == name), key=lambda c: (bool(c.position), named[c.t], c.t),
                   default=g[0])
+        # A spot can show another card in other frames (a swap): only the reads with its name.
+        reads = sorted({(c.t, c.x, c.y) for c in g if c.name == name}) or [(src.t, src.x, src.y)]
         team.cards.append(Card(_vote([c.position for c in g]), name,
                                Counter(c.rating for c in g if c.rating).most_common(1)[0][0]
-                               if any(c.rating for c in g) else None, src.x, src.y, src.t))
+                               if any(c.rating for c in g) else None, src.x, src.y, src.t,
+                               reads=reads))
     team.cards.sort(key=lambda c: (-c.y, c.x))      # goalkeeper first, then up the pitch
     return team
 
@@ -414,21 +420,32 @@ def read(video: str, refresh: bool = False) -> list[tuple[float, list[Box]]]:
     return frames
 
 
-def save_images(video: str, det: Detected, media: Path, match_id: str) -> None:
-    """Card and coach crops as PNG under media/<match_id>/; sets Card.image / coach_image."""
+class Frames:
+    """Frames of one recording by time, decoded once."""
+
+    def __init__(self, video: str) -> None:
+        self.video = video
+        self.cache: dict[float, np.ndarray] = {}
+
+    def __call__(self, t: float) -> np.ndarray:
+        if t not in self.cache:
+            self.cache[t] = gs._frame(self.video, t)
+        return self.cache[t]
+
+
+def save_images(frame: Frames, det: Detected, media: Path, match_id: str,
+                aligned: dict[tuple[str, int], np.ndarray] | None = None) -> None:
+    """Card and coach crops as PNG under media/<match_id>/; sets Card.image / coach_image.
+    A card's crop is its aligned one (cards.read, by (team, 1-based idx)) when found."""
     out = media / match_id
     out.mkdir(parents=True, exist_ok=True)
-    cache: dict[float, np.ndarray] = {}
-
-    def frame(t: float) -> np.ndarray:
-        if t not in cache:
-            cache[t] = gs._frame(video, t)
-        return cache[t]
-
+    aligned = aligned or {}
     for team in det.teams.values():
         for i, c in enumerate(team.cards):
-            x0, y0 = int(c.x - (CARD[2] - CARD[0]) / 2), int(c.y - (CARD[3] - CARD[1]) / 2)
-            crop = frame(c.t)[max(y0, 0):y0 + CARD[3] - CARD[1], max(x0, 0):x0 + CARD[2] - CARD[0]]
+            crop = aligned.get((team.team, i + 1))
+            if crop is None:
+                x0, y0 = int(c.x - (CARD[2] - CARD[0]) / 2), int(c.y - (CARD[3] - CARD[1]) / 2)
+                crop = frame(c.t)[max(y0, 0):y0 + CARD[3] - CARD[1], max(x0, 0):x0 + CARD[2] - CARD[0]]
             name = f"card-{team.team}-{i + 1:02d}.png"
             cv2.imwrite(str(out / name), crop)
             c.image = f"{match_id}/{name}"
