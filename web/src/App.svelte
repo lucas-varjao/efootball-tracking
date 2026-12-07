@@ -48,11 +48,12 @@
   $effect(() => queue.start());
   let correcting = $state(false);
 
-  // Routes: #/partidas (list), #/<id> (analysis), #/<id>/ficha (match sheet), #/catalogo, #/fila (processing).
+  // Routes: #/partidas (list, also the home: no hash), #/<id> (analysis), #/<id>/ficha (match sheet),
+  // #/catalogo, #/fila (processing).
   type View = 'list' | 'report' | 'sheet' | 'catalog' | 'queue';
   function parseHash(): { view: View; id: string } {
     const h = decodeURIComponent(location.hash.replace(/^#\/?/, ''));
-    if (h === 'partidas') return { view: 'list', id: '' };
+    if (h === '' || h === 'partidas') return { view: 'list', id: '' };
     if (h === 'catalogo') return { view: 'catalog', id: '' };
     if (h === 'fila') return { view: 'queue', id: '' };
     const [id = '', sub] = h.split('/');
