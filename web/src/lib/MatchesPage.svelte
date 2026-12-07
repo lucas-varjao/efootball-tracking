@@ -320,5 +320,15 @@
     .sheet .txt {
       display: none;
     }
+    /* The five result buttons are wider than a phone at the default padding,
+       which widened the whole page. */
+    .seg {
+      max-width: 100%;
+    }
+    .seg button {
+      flex: 1 1 auto;
+      min-width: 0;
+      padding: 6px 7px;
+    }
   }
 </style>
