@@ -54,6 +54,8 @@ def test_hud_codes_need_two_reads():
     replay = [gs.Box(264, 89, 359, 110, "Replay")]
     assert meta.hud_codes([HUD_FRAME, replay, HUD_FRAME]) == {"home": "AVI", "away": "UDI"}
     assert meta.hud_codes([HUD_FRAME, replay]) == {}
+    two = [gs.Box(150, 77, 190, 100, "SP"), gs.Box(345, 75, 412, 98, "FSO")]
+    assert meta.hud_codes([two, two]) == {"home": "SP", "away": "FSO"}
 
 
 def test_code_from_a_club_name():
