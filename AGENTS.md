@@ -81,7 +81,8 @@ See `README.md` (Portuguese) for the approach and roadmap.
     `--refresh-lineups`).
   - `meta.py`: metadata of a recording not in `recordings.toml`: team names
     beside the score of the stats screen (home left), codes from the HUD
-    scoreboard, Lucas's side from the coaches, radar colours from the palette.
+    scoreboard, Lucas's side from the team names on the lineup screens (else
+    the opponent's coach; both can be the same), radar colours from the palette.
     What it had to assume goes out as `@note` lines. `apply` merges the
     dashboard's corrections (`--meta file.json`).
   - `match_cli.py`: `efb-match process <id>` (a new recording end to end:

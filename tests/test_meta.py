@@ -33,6 +33,23 @@ def test_own_side_from_the_opponents_coach():
     assert meta.own_side([same], AVI) is None
 
 
+FSO = _detected("lineup-fso-forfeit.json")    # own fSociety (Wenger), opponent coached by Lampard
+FORFEIT = gs.Screen("full", 428.8, 0, 3, [], ["Frank Lampard", "Arsène Wenger"], ["Puxa teu handcap lixo", "f Society"])
+
+
+def test_own_side_from_the_team_names():
+    assert meta.own_side([FORFEIT], FSO) == "away"
+    # The same coach on both sides (the coaches cannot tell): the names still do.
+    same_coach = gs.Screen("half", 566.0, 2, 3, [], ["Arsène Wenger", "Arsène Wenger"], ["CONDADO - PE", "f Society"])
+    assert meta.own_side([same_coach], FSO) == "away"
+    # Only the opponent's screen seen: its (wrapped) name gives the other side.
+    opp_only = lineup.Detected({"b": FSO.teams["b"]}, [], [])
+    assert meta.own_side([FORFEIT], opp_only) == "away"
+    # The same name on both sides: back to the coaches.
+    twins = gs.Screen("half", 556.0, 3, 1, [], ["Arsène Wenger", "Paolo Zanetti"], ["FC Barcelona", "FC Barcelona"])
+    assert meta.own_side([twins], AVI) == "home"
+
+
 def test_hud_codes_need_two_reads():
     replay = [gs.Box(264, 89, 359, 110, "Replay")]
     assert meta.hud_codes([HUD_FRAME, replay, HUD_FRAME]) == {"home": "AVI", "away": "UDI"}

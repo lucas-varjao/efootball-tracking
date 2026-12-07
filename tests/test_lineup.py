@@ -27,6 +27,11 @@ FRAMES = _load("lineup-bar-online.json")
 # lineup with a club badge ("SPFC") and popups over the cards (6, 11, 14, 41.25 s),
 # Titulares (37.25), the defence tab (40.25), the opponent (47.25), own again (52.25).
 AVI = _load("lineup-avi-udi.json")
+# fSociety (own, away) x "Puxa teu handcap lixo" (online, the opponent gave up in the first
+# half): the opponent's Titulares popup over the own lineup (20 s), the own lineup with
+# the team selected (22), the own lineup (29), the opponent's lineup on its attack (30)
+# and defence (31) layouts, the latter under a "Formação defensiva" banner.
+FSO = _load("lineup-fso-forfeit.json")
 
 
 def test_opponent_lineup():
@@ -39,6 +44,26 @@ def test_opponent_lineup():
     # Aubameyang's position label was not read: the card comes from its name plate.
     assert by_name["P. E. Aubameyang"].position == ""
     assert by_name["Joan García"].position == "GO"
+
+
+def test_opponent_lineup_with_layouts():
+    # The opponent's screen can also show "Ataque" / "Defesa": its coach's name tells it
+    # from a transition frame.
+    s = lineup.parse_screen(FSO[30.0], 30.0)
+    assert (s.team, s.tab, s.coach) == ("b", "attack", "Frank Lampard")
+    assert "Puxa teu handcap" in s.panel
+    s = lineup.parse_screen(FSO[31.0], 31.0)
+    assert (s.team, s.tab, s.formation) == ("b", "defence", "4-1-3-2")
+    det = lineup.detect(list(FSO.items()), kickoff=60.0)
+    assert det.teams["b"].coach == "Frank Lampard"
+    assert det.teams["b"].formations == {"attack": "4-2-1-3", "defence": "4-1-3-2"}
+
+
+def test_team_name_panels():
+    assert "fSociety" in lineup.parse_screen(FSO[22.0], 22.0).panel
+    det = lineup.detect(list(FSO.items()), kickoff=60.0)
+    assert "fSociety" in det.teams["a"].panel
+    assert "FC Barcelona" in lineup.parse_screen(FRAMES[37.0], 37.0).panel
 
 
 def test_own_lineup_and_layout():
