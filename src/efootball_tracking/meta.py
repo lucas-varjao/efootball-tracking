@@ -2,8 +2,9 @@
 recording itself, and the corrections typed in the dashboard.
 
 Radar team "a" is always the user's (the selection ring). What has to be found:
-- whether "a" was home or away: the opponent's coach, read on its lineup
-  screen, against the coaches under the stats table ([home, away]);
+- whether "a" was home or away: the team names on the lineup screens (own and
+  opponent's) against the stats screen's ([home, away]), else the opponent's
+  coach against the coaches under the stats table;
 - the teams' names: beside the score on the stats screen (home left);
 - their codes: the scoreboard of the HUD during play (home left), voted over
   a few frames.
@@ -11,6 +12,7 @@ What cannot be read is assumed and listed in `Found.notes`, so the dashboard
 can ask for a check.
 """
 
+import difflib
 import json
 import re
 import unicodedata
@@ -29,6 +31,7 @@ from .recordings import Recording, Team
 HUD = {"home": (100, 55, 270, 100), "away": (320, 55, 490, 100)}
 CODE = re.compile(r"[A-Z]{3}")
 HUD_FRAMES = 9
+NAME_RATIO = 0.85                       # difflib ratio for a lineup panel text to name a team
 OWN = "Lucas"
 OPPONENT = "adversário"
 # Club-type words that do not make a code ("FC Barcelona" -> BAR).
@@ -72,8 +75,36 @@ def hud_codes(boxes_per_frame: list[list[gs.Box]]) -> dict[str, str]:
     return {side: c.most_common(1)[0][0] for side, c in votes.items() if c and c.most_common(1)[0][1] >= 2}
 
 
+def _squash(s: str) -> str:
+    s = unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode()
+    return re.sub(r"[^a-z0-9]+", "", s.lower())
+
+
+def _is_name(text: str, name: str) -> bool:
+    """A lineup panel text that reads `name` (OCR drops spaces, wraps long names, mistakes O for 0)."""
+    t, n = _squash(text), _squash(name)
+    return len(t) >= 4 and (n.startswith(t) or difflib.SequenceMatcher(None, t, n).ratio() >= NAME_RATIO)
+
+
+def _side_of(panel: list[str], names: list[str]) -> str | None:
+    """The side ([home, away] names) that the panel texts name, when exactly one."""
+    sides = {s for p in panel for s, n in zip(("home", "away"), names, strict=True) if _is_name(p, n)}
+    return sides.pop() if len(sides) == 1 else None
+
+
 def own_side(screens: list[gs.Screen], det: lineup.Detected | None) -> str | None:
-    """"home" or "away" for radar team "a", from the opponent's coach; None when unknown."""
+    """"home" or "away" for radar team "a"; None when unknown. The team names on the
+    lineup screens against the stats screen's, else the opponent's coach against
+    the coaches under the stats table (they can be the same coach)."""
+    names = next((s.teams for s in screens if len(s.teams) == 2), [])
+    if names and det:
+        found = set()
+        if (own := det.teams.get("a")) and (s := _side_of(own.panel, names)):
+            found.add(s)
+        if (opp := det.teams.get("b")) and (s := _side_of(opp.panel, names)):
+            found.add("away" if s == "home" else "home")
+        if len(found) == 1:
+            return found.pop()
     coaches = next((s.coaches for s in screens if len(s.coaches) == 2), [])
     opp = det.teams.get("b") if det else None
     if not coaches or not opp or not opp.coach:

@@ -4,8 +4,10 @@ read by OCR from the pre-match (and half-time) menus of a recording.
 - Lineup screen ("Força coletiva" on the right): coach photo, the 11 cards
   (rating, position, face, name) laid out on a pitch, the formation (bottom
   left) and the team playing style (bottom right). The user's own team has the
-  "Pronto" button (radar team "a"), the opponent's "Fechar" (team "b"). The own
-  screen toggles attack / defence layouts ("Ataque" / "Defesa" label).
+  "Pronto" button (radar team "a"), the opponent's "Fechar" (team "b"). Both
+  can toggle attack / defence layouts ("Ataque" / "Defesa" label). The team's
+  name shows in a side panel: the own one on the right (under "Força coletiva",
+  when "Time" is selected), the opponent's on the left (under its badge).
 - "Titulares": shirt number and name of each starter.
 - "Instruções individuais": the slots Ataque1/2 and Defesa1/2 with the
   instruction of each; an instruction's detail page shows the chosen player
@@ -35,6 +37,10 @@ POSITIONS = {"GO", "ZC", "LE", "LD", "VOL", "MLG", "MLE", "MLD", "MAT", "PTE", "
 PITCH = (395, 45, 1530, 945)            # lineup pitch frame, 1080p
 CARD = (-18, -40, 162, 80)              # card rectangle relative to the position label's top-left
 COACH_PHOTO = (116, 169, 292, 345)
+COACH_NAME = (90, 350, 320, 410)        # opponent's coach under the photo (own screen: "Táticas"), centres
+# Where the team's name shows (centres): own screen right panel, opponent's left one
+# (first line: long names wrap). Other texts land there too; meta matches them by name.
+NAME_PANEL = {"a": (1540, 440, 1900, 515), "b": (60, 640, 360, 700)}
 DETAIL = (395, 900)                     # x range of an instruction's detail page
 SLOT_RE = re.compile(r"(ataque|defesa)\s*([12])")
 SLOTS = {"ataque": "attack", "defesa": "defence"}
@@ -70,6 +76,7 @@ class Screen:
     style: str | None
     coach: str | None
     cards: list[Card]
+    panel: list[str] = field(default_factory=list)      # texts where the team's name shows (NAME_PANEL)
 
 
 @dataclass
@@ -77,6 +84,7 @@ class TeamLineup:
     team: str
     style: str | None = None
     coach: str | None = None
+    panel: list[str] = field(default_factory=list)      # distinct NAME_PANEL texts over the screens
     formations: dict[str, str] = field(default_factory=dict)    # tab -> formation
     tab: str = ""                       # layout of `cards`
     cards: list[Card] = field(default_factory=list)
@@ -139,11 +147,14 @@ def parse_screen(boxes: list[Box], t: float = 0.0) -> Screen | None:
                   and not FORMATION_RE.fullmatch(b.text.strip())), None)
     tab = next((SLOTS[_norm(b.text)] for b in boxes if 1350 < b.x0 < 1530 and b.y1 < 120
                 and _norm(b.text) in SLOTS), "")     # the same words name the layout
-    if team == "b" and tab:
-        return None                     # the opponent's screen has no layout label: a transition frame
     coach = None
     if team == "b":
-        coach = next((b.text.strip() for b in boxes if 90 < b.cx < 320 and 350 < b.cy < 410), None)
+        coach = next((b.text.strip() for b in boxes if _inside(b, COACH_NAME)), None)
+        if coach is not None and _norm(coach) == "taticas":
+            coach = None
+        if tab and coach is None:
+            return None                 # "Fechar" over the own screen's layout: a transition frame
+    panel = [b.text.strip() for b in boxes if _inside(b, NAME_PANEL[team]) and b.text.strip()]
 
     used = {id(b) for b in labels}
     cards = []
@@ -169,7 +180,7 @@ def parse_screen(boxes: list[Box], t: float = 0.0) -> Screen | None:
         if (id(b) not in used and 100 < b.y0 and b.cy < 850 and _int(text) is None and not badge
                 and sum(ch.isalpha() for ch in text) >= 4 and text.upper() not in POSITIONS):
             cards.append(Card("", b.text.strip(), None, b.cx, b.y0 - NAME_DY, t))
-    return Screen(team, t, tab, formation, style, coach, cards)
+    return Screen(team, t, tab, formation, style, coach, cards, panel)
 
 
 def parse_starters(boxes: list[Box]) -> list[tuple[int | None, str]]:
@@ -230,6 +241,7 @@ def _merge(screens: list[Screen]) -> TeamLineup:
     team = TeamLineup(screens[0].team)
     team.style = _last([s.style for s in screens])
     team.coach = _vote([s.coach or "" for s in screens]) or None
+    team.panel = sorted({p for s in screens for p in s.panel})
     for tab in {s.tab for s in screens}:
         if f := _last([s.formation for s in screens if s.tab == tab]):
             team.formations[tab] = f
