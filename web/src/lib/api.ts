@@ -32,7 +32,10 @@ export interface MatchSummary {
   possession_b_s: number;
   home_goals: number | null;
   away_goals: number | null;
-  /** For team "a" (Lucas's); null without the full-time screen. */
+  /** "game": the full-time screen; "hud": the last HUD read (no full-time screen, as
+   *  when the opponent quits; a forfeit's official score can differ); "": no score. */
+  score_source: 'game' | 'hud' | '';
+  /** For team "a" (Lucas's); null without a score. */
   result: Result | null;
 }
 

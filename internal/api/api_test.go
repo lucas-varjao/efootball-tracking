@@ -115,10 +115,18 @@ func TestMatchesResult(t *testing.T) {
 		`INSERT INTO teams VALUES ('m2', 'a', 'away', 'BAR', 'Barcelona', 'cyan', 'Lucas', NULL, NULL)`,
 		`INSERT INTO teams VALUES ('m2', 'b', 'home', 'MUN', 'Manchester United', 'magenta', 'CPU', NULL, NULL)`,
 		`INSERT INTO game_screens VALUES ('m2', 'full', 971, 1, 2)`,
-		// m3: no full-time screen, so no result.
+		// m3: no full-time screen and the HUD only in the first half (a clip): no result.
 		`INSERT INTO matches VALUES ('m3', 60, 900, 450, 5, '2026-12-06T21:00:00Z')`,
 		`INSERT INTO teams VALUES ('m3', 'a', 'home', 'BAR', 'Barcelona', 'cyan', 'Lucas', NULL, NULL)`,
 		`INSERT INTO teams VALUES ('m3', 'b', 'away', 'BAR', 'Barcelona', 'white', 'jogador', NULL, NULL)`,
+		`INSERT INTO clock VALUES ('m3', 70, 600, 1, 0)`,
+		// m4: no full-time screen (the opponent quit at 88'), Lucas away: the last HUD read, 0-2.
+		`INSERT INTO matches VALUES ('m4', 60, 900, 450, 5, '2026-12-06T22:00:00Z')`,
+		`INSERT INTO teams VALUES ('m4', 'a', 'away', 'FSO', 'f Society', 'cyan', 'Lucas', NULL, NULL)`,
+		`INSERT INTO teams VALUES ('m4', 'b', 'home', 'NEY', 'Faz Neymar', 'white', 'adversário', NULL, NULL)`,
+		`INSERT INTO game_screens VALUES ('m4', 'half', 528, 0, 1)`,
+		`INSERT INTO clock VALUES ('m4', 900, 5265, 0, 1)`,
+		`INSERT INTO clock VALUES ('m4', 926, 5309, 0, 2)`,
 	)
 	var got []store.MatchSummary
 	get(t, srv.URL+"/api/matches", 200, &got)
@@ -133,10 +141,14 @@ func TestMatchesResult(t *testing.T) {
 		if m.Result != nil {
 			res[m.ID] = *m.Result
 		}
+		res[m.ID] += "/" + m.ScoreSource
+		if m.HomeGoals != nil {
+			res[m.ID] += fmt.Sprintf(" %d-%d", *m.HomeGoals, *m.AwayGoals)
+		}
 	}
-	want := map[string]string{"m3": "nil", "m2": "win", "m1": "win"}
-	if fmt.Sprint(ids) != "[m3 m2 m1]" || fmt.Sprint(res) != fmt.Sprint(want) {
-		t.Fatalf("order %v, results %v, want [m3 m2 m1] and %v", ids, res, want)
+	want := map[string]string{"m4": "win/hud 0-2", "m3": "nil/", "m2": "win/game 1-2", "m1": "win/game 4-0"}
+	if fmt.Sprint(ids) != "[m4 m3 m2 m1]" || fmt.Sprint(res) != fmt.Sprint(want) {
+		t.Fatalf("order %v, results %v, want [m4 m3 m2 m1] and %v", ids, res, want)
 	}
 }
 

@@ -18,6 +18,7 @@
   import LineupsCard from './lib/LineupsCard.svelte';
   import MatchData from './lib/MatchData.svelte';
   import MatchesPage from './lib/MatchesPage.svelte';
+  import { HUD_SCORE_NOTE } from './lib/matches.svelte';
   import MatchNav from './lib/MatchNav.svelte';
   import MatchSheet from './lib/MatchSheet.svelte';
   import QueuePage from './lib/QueuePage.svelte';
@@ -168,6 +169,9 @@
             {#if rep.game.find((g) => g.moment === 'full')?.home_goals != null}
               {@const full = rep.game.find((g) => g.moment === 'full')!}
               <p class="score num">Placar final: {full.home_goals} x {full.away_goals}</p>
+            {:else if rep.clock.length && rep.clock[rep.clock.length - 1].game_s >= 45 * 60}
+              {@const last = rep.clock[rep.clock.length - 1]}
+              <p class="score num" title={HUD_SCORE_NOTE}>Placar no fim da gravação (HUD): {last.home_goals} x {last.away_goals}</p>
             {/if}
             <h3 class="muted small">Posse de bola</h3>
             <PossessionBar rows={rep.possession} teams={rep.teams} game={rep.game} />

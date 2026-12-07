@@ -84,7 +84,7 @@ def build(args: argparse.Namespace) -> None:
     found = _recording(args.id, screens, det, p["video"] if have_video else None, kickoff,
                        float(positions["t"].max()) if len(positions) else 0.0)
     rec = meta.apply(found.recording, meta.load_overrides(args.meta))
-    for note in found.notes:
+    for note in found.notes + _score_notes(screens, reads):
         print("@note", note, flush=True)
     rep.quality.update(_possession_check(rec, rep, screens))
     goals = hud.goals(reads) if reads else []
@@ -160,6 +160,22 @@ def _goal_events(rec: recordings.Recording, rep: report.Report, goals: list[hud.
                      "team": team_of[g.side], "type": "goal", "role": pd.NA, "to_role": pd.NA,
                      "x": np.nan, "y": np.nan, "end_x": np.nan, "end_y": np.nan})
     return pd.DataFrame(rows, columns=rep.events.columns)
+
+
+HUD_SCORE_FROM = 45 * 60     # the dashboard's store.HUDScoreFrom: a last HUD read in the 2nd half
+
+
+def _score_notes(screens: list[gamestats.Screen], reads: list[hud.Read]) -> list[str]:
+    """Without a full-time score the dashboard shows the last HUD read's (from the 2nd half)."""
+    if any(s.moment == "full" and s.home_goals is not None and s.away_goals is not None for s in screens):
+        return []
+    last = next((r for r in reversed(reads) if r.game_s is not None and r.home is not None), None)
+    if last is None or last.game_s < HUD_SCORE_FROM:
+        return ["Sem placar final: a gravação não tem a tela de fim de jogo."]
+    note = (f"Sem a tela de fim de jogo (desistência ou gravação cortada): placar do HUD aos "
+            f"{int(last.game_s) // 60}', {last.home} x {last.away}. Numa desistência o placar "
+            "oficial pode ser outro (3 x 0).")
+    return [note]
 
 
 def _hud_check(reads: list[hud.Read], goals: list[hud.Goal], screens: list[gamestats.Screen],

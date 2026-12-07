@@ -6,6 +6,7 @@
     byMonth,
     emptyFilters,
     filters,
+    HUD_SCORE_NOTE,
     monthKey,
     monthLabel,
     own,
@@ -92,6 +93,9 @@
                 {#if k}{m.home_goals !== null ? ` ${m.home_goals} x ${m.away_goals} ` : ' x '}{/if}
                 <span class:own={t?.team === 'a'}>{t?.code ?? '?'}</span>
               {/each}
+              {#if m.score_source === 'hud'}
+                <span class="hud muted" title={HUD_SCORE_NOTE}>HUD</span>
+              {/if}
             </span>
             {#if m.result}
               <span class="res {m.result}" title={RESULT_LABEL[m.result]}>{RESULT_SHORT[m.result]}</span>
@@ -174,6 +178,11 @@
   }
   .own {
     color: var(--team-a);
+  }
+  .hud {
+    margin-left: 4px;
+    font-size: 11px;
+    font-weight: 400;
   }
   .res {
     display: inline-grid;
