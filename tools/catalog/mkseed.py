@@ -51,9 +51,12 @@ STYLE_KEY = {
 # Since v6.0.0 a player has an attacking and a defensive playing style. Which
 # list each style belongs to, from eFHUB player pages (playingStyle vs
 # playingStyleDefensive, 45 players, 2026-12-06) and its tables: the Destroyer
-# has positions in both lists.
+# has positions in both lists; the Box-to-Box is in both on the game's screens.
 DEFENSIVE = {16, 17, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33}
-BOTH = {9}
+BOTH = {7, 9}
+# In both lists on the game's screens, for every position; not in eFHUB's tables.
+BASIC = {"kind": "player_style", "key": "basic", "name": "Básico", "group": "both",
+         "description": "Estilo padrão, sem especialização; vale para qualquer posição.", "active": True}
 
 abbr_of = {p["key"]: POSITION_ABBR.get(p["key"], p["abbr"]) for p in d["positions"]}
 
@@ -74,8 +77,9 @@ def phase(sid: int) -> str:
     return "both" if sid in BOTH else "defence" if sid in DEFENSIVE else "attack"
 
 
+items.append({**BASIC, "positions": [p["key"].lower() for p in d["positions"]], "sort": 0})
 styles = sorted(hub["player_styles"], key=lambda s: ({"attack": 0, "both": 1, "defence": 2}[phase(s["id"])], s["id"]))
-for i, s in enumerate(styles):
+for i, s in enumerate(styles, start=1):
     sid = s["id"]
     positions = s["defensive_positions"] if phase(sid) != "attack" else s["positions"]
     desc = s["description"] or "Sem descrição no eFHUB."

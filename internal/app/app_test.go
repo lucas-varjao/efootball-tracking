@@ -41,6 +41,13 @@ func TestOpenMigratesAndSeeds(t *testing.T) {
 			t.Fatalf("seed has %d items of kind %s: %v", perKind[k], k, perKind)
 		}
 	}
+	// Styles the game offers in both the attacking and the defensive list.
+	for _, key := range []string{"basic", "box_to_box", "destroyer"} {
+		it, err := a.GetItem(t.Context(), "player_style", key)
+		if err != nil || it.Group != "both" || !it.Active {
+			t.Fatalf("player_style %s: %+v, %v (want an active style in both lists)", key, it, err)
+		}
+	}
 	// The DSN settings reach the connection.
 	var fk, busy int
 	var journal string
