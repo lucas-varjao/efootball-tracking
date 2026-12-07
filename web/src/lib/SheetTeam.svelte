@@ -1,13 +1,14 @@
 <script lang="ts">
-  import { emptyPlayer, stylesOf, type Item, type Player, type Styles, type TeamSheet } from './sheet';
+  import { mediaUrl } from './api';
+  import { emptyPlayer, stylesOf, type Item, type Player, type TeamSheet } from './sheet';
 
   interface Props {
     team: TeamSheet;
     own: boolean; // the user's team: players get playing styles
     catalog: Item[];
-    knownStyles: Record<string, Styles>;
+    cards: Record<string, string>; // card id -> crop path in this match
   }
-  let { team = $bindable(), own, catalog, knownStyles }: Props = $props();
+  let { team = $bindable(), own, catalog, cards }: Props = $props();
 
   const of = (kind: string) => catalog.filter((i) => i.kind === kind);
   let teamStyles = $derived(of('team_style'));
@@ -26,13 +27,7 @@
     return { fits, rest: all.filter((s) => !fits.includes(s)) };
   }
 
-  function setName(p: Player, name: string) {
-    p.name = name;
-    const known = own ? knownStyles[name] : undefined;
-    if (!known) return;
-    if (!p.style) p.style = known.style;
-    if (!p.def_style) p.def_style = known.def_style;
-  }
+  const cardImage = (p: Player) => (p.card == null ? undefined : cards[p.card]);
   function move(i: number, d: number) {
     const j = i + d;
     if (j < 0 || j >= team.players.length) return;
@@ -104,12 +99,12 @@
           />
         </td>
         <td>
-          <input
-            value={p.name}
-            list={own ? 'known-players' : undefined}
-            oninput={(e) => setName(p, e.currentTarget.value)}
-            aria-label="Nome"
-          />
+          <div class="player">
+            {#if cardImage(p)}
+              <img class="thumb" src={mediaUrl(cardImage(p)!)} alt="" title="Carta lida na escalação" />
+            {/if}
+            <input bind:value={p.name} aria-label="Nome" />
+          </div>
         </td>
         <td>
           <select bind:value={p.position} aria-label="Posição">
@@ -170,6 +165,18 @@
   }
   .numcol {
     width: 56px;
+  }
+  .player {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+  }
+  /* The card crop is 180x120: small enough for a row, big enough to tell versions apart. */
+  .thumb {
+    width: 42px;
+    height: 28px;
+    border-radius: 3px;
+    flex: none;
   }
   td input:not([type='checkbox']),
   td select {

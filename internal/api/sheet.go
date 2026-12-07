@@ -56,11 +56,12 @@ func (s *Server) deleteItem(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// sheetReply is the body of GET /api/matches/{id}/sheet.
+// sheetReply is the body of GET /api/matches/{id}/sheet. Cards maps the card
+// ids of the match's lineups to their crops (paths under /media/).
 type sheetReply struct {
-	Saved       bool                  `json:"saved"`
-	Sheet       app.Sheet             `json:"sheet"`
-	KnownStyles map[string]app.Styles `json:"known_styles"`
+	Saved bool             `json:"saved"`
+	Sheet app.Sheet        `json:"sheet"`
+	Cards map[int64]string `json:"cards"`
 }
 
 func (s *Server) getSheet(w http.ResponseWriter, r *http.Request) {
@@ -68,15 +69,24 @@ func (s *Server) getSheet(w http.ResponseWriter, r *http.Request) {
 	if !s.requireMatch(w, r, id) {
 		return
 	}
-	out := sheetReply{Saved: true}
+	out := sheetReply{Saved: true, Cards: map[int64]string{}}
 	var err error
 	out.Sheet, err = s.app.Sheet(ctx, id)
 	if errors.Is(err, app.ErrNotFound) {
 		out.Saved = false
 		out.Sheet, err = s.suggest(ctx, id)
 	}
-	if err == nil {
-		out.KnownStyles, err = s.app.KnownStyles(ctx)
+	if err != nil {
+		reply(w, r, nil, err)
+		return
+	}
+	det, err := s.store.Lineups(ctx, id)
+	for _, l := range det.Teams {
+		for _, c := range l.Players {
+			if c.Card != nil && c.Image != nil {
+				out.Cards[*c.Card] = *c.Image
+			}
+		}
 	}
 	reply(w, r, out, err)
 }
@@ -116,7 +126,7 @@ func (s *Server) requireMatch(w http.ResponseWriter, r *http.Request, id string)
 // suggest builds the sheet shown for a match that has none saved: what the
 // game's lineup and instructions screens showed (read by OCR), mapped onto the
 // catalogue by in-game name or abbreviation, and each own player's playing
-// style from the latest sheet that named it.
+// styles from the latest sheet with the same card.
 func (s *Server) suggest(ctx context.Context, id string) (app.Sheet, error) {
 	sh := app.Sheet{
 		MatchID:      id,
@@ -132,7 +142,7 @@ func (s *Server) suggest(ctx context.Context, id string) (app.Sheet, error) {
 	if err != nil {
 		return sh, err
 	}
-	known, err := s.app.KnownStyles(ctx)
+	known, err := s.knownStyles(ctx)
 	if err != nil {
 		return sh, err
 	}
@@ -143,9 +153,10 @@ func (s *Server) suggest(ctx context.Context, id string) (app.Sheet, error) {
 		t.Coach = deref(l.Coach)
 		t.Formation = firstOf(l.FormationDefence, l.Formation, l.FormationAttack)
 		for _, c := range l.Players {
-			p := app.Player{Name: c.Name, Number: c.Number, Position: cat.find("position", c.Position), Starter: true}
-			if l.Team == "a" {
-				p.Style, p.DefStyle = known[c.Name].Style, known[c.Name].DefStyle
+			p := app.Player{Name: c.Name, Number: c.Number, Position: cat.find("position", c.Position),
+				Starter: true, Card: c.Card}
+			if l.Team == "a" && c.Card != nil {
+				p.Style, p.DefStyle = known[*c.Card].Style, known[*c.Card].DefStyle
 			}
 			t.Players = append(t.Players, p)
 		}
@@ -169,6 +180,41 @@ func (s *Server) suggest(ctx context.Context, id string) (app.Sheet, error) {
 		sh.Instructions = append(sh.Instructions, in)
 	}
 	return sh, nil
+}
+
+// knownStyles is app.KnownStyles after giving cards to the sheets saved
+// before cards existed: a player takes the card of the own lineup card with
+// the same name in that match, once the match has card ids (processed again).
+func (s *Server) knownStyles(ctx context.Context) (map[int64]app.Styles, error) {
+	refs, err := s.app.Uncarded(ctx)
+	if err != nil {
+		return nil, err
+	}
+	byName := map[string]map[string][]int64{} // match -> folded name -> cards
+	for _, p := range refs {
+		names, ok := byName[p.MatchID]
+		if !ok {
+			names = map[string][]int64{}
+			det, err := s.store.Lineups(ctx, p.MatchID)
+			if err != nil && !errors.Is(err, store.ErrNotFound) {
+				return nil, err
+			}
+			for _, l := range det.Teams {
+				for _, c := range l.Players {
+					if l.Team == "a" && c.Card != nil {
+						names[fold(c.Name)] = append(names[fold(c.Name)], *c.Card)
+					}
+				}
+			}
+			byName[p.MatchID] = names
+		}
+		if cards := names[fold(p.Name)]; len(cards) == 1 {
+			if err := s.app.SetCard(ctx, p, cards[0]); err != nil {
+				return nil, err
+			}
+		}
+	}
+	return s.app.KnownStyles(ctx)
 }
 
 // lookup finds catalogue keys by the text the game shows: a position's

@@ -170,7 +170,7 @@ func fullSheet() Sheet {
 	return Sheet{
 		MatchID: "m1",
 		Own: TeamSheet{Style: "posse_de_bola", Formation: "4-2-1-3", Coach: "Eu", Players: []Player{
-			{Name: "Alfa", Number: intp(9), Position: "ca", Style: "oportunista", DefStyle: "pressao", Starter: true},
+			{Name: "Alfa", Number: intp(9), Position: "ca", Style: "oportunista", DefStyle: "pressao", Starter: true, Card: cardp(7)},
 			{Name: "Beta", Position: "zc", Starter: false},
 		}},
 		Opp: TeamSheet{Formation: "4-4-2", Players: []Player{
@@ -241,6 +241,8 @@ func TestPutSheetReplaces(t *testing.T) {
 	}
 }
 
+func cardp(v int64) *int64 { return &v }
+
 func TestKnownStyles(t *testing.T) {
 	a, _ := open(t)
 	ctx := t.Context()
@@ -251,27 +253,59 @@ func TestKnownStyles(t *testing.T) {
 		}
 		time.Sleep(3 * time.Millisecond) // updated_at has millisecond resolution
 	}
-	put("old", Player{Name: "Alfa", Style: "oportunista", DefStyle: "pressao"}, Player{Name: "Beta", Style: "destruidor"})
-	put("new", Player{Name: "Alfa", Style: "criador_de_jogadas"}, Player{Name: "Beta"}, Player{Name: "", Style: "x"},
-		Player{Name: "Gama", DefStyle: "cobertura"})
+	// Two cards of the same player (card 1 and card 4) keep their own styles; a
+	// player without a card (typed in) gives none.
+	put("old", Player{Name: "Alfa", Style: "oportunista", DefStyle: "pressao", Card: cardp(1)},
+		Player{Name: "Beta", Style: "destruidor", Card: cardp(2)})
+	put("new", Player{Name: "Alfa", Style: "criador_de_jogadas", Card: cardp(1)}, Player{Name: "Beta", Card: cardp(2)},
+		Player{Name: "Gama", DefStyle: "cobertura", Card: cardp(3)}, Player{Name: "Alfa", Style: "pivo", Card: cardp(4)},
+		Player{Name: "Delta", Style: "x"})
 	got, err := a.KnownStyles(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	// Each style comes from the latest sheet that has it.
-	want := map[string]Styles{
-		"Alfa": {Style: "criador_de_jogadas", DefStyle: "pressao"},
-		"Beta": {Style: "destruidor"},
-		"Gama": {DefStyle: "cobertura"},
+	want := map[int64]Styles{
+		1: {Style: "criador_de_jogadas", DefStyle: "pressao"},
+		2: {Style: "destruidor"},
+		3: {DefStyle: "cobertura"},
+		4: {Style: "pivo"},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("KnownStyles = %v, want %v", got, want)
 	}
 	// Re-saving the older sheet makes it the latest.
-	put("old", Player{Name: "Alfa", Style: "oportunista"})
+	put("old", Player{Name: "Alfa", Style: "oportunista", Card: cardp(1)})
 	got, _ = a.KnownStyles(ctx)
-	if got["Alfa"] != (Styles{Style: "oportunista"}) { // no sheet keeps "pressao" any more
+	if got[1] != (Styles{Style: "oportunista"}) { // no sheet keeps "pressao" any more
 		t.Fatalf("KnownStyles after resave = %v", got)
+	}
+}
+
+func TestUncardedAndSetCard(t *testing.T) {
+	a, _ := open(t)
+	ctx := t.Context()
+	if err := a.PutSheet(ctx, Sheet{MatchID: "m1",
+		Own: TeamSheet{Players: []Player{{Name: "Alfa", Style: "oportunista"}, {Name: "Beta", Card: cardp(2)}}},
+		Opp: TeamSheet{Players: []Player{{Name: "Rival"}}}}); err != nil {
+		t.Fatal(err)
+	}
+	refs, err := a.Uncarded(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []PlayerRef{{MatchID: "m1", Idx: 0, Name: "Alfa"}}; !reflect.DeepEqual(refs, want) {
+		t.Fatalf("Uncarded = %+v, want %+v", refs, want)
+	}
+	if err := a.SetCard(ctx, refs[0], 9); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := a.KnownStyles(ctx)
+	if want := map[int64]Styles{9: {Style: "oportunista"}}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("KnownStyles = %v, want %v", got, want)
+	}
+	if refs, _ := a.Uncarded(ctx); len(refs) != 0 {
+		t.Fatalf("Uncarded after SetCard = %+v", refs)
 	}
 }
 

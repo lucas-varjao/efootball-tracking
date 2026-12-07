@@ -24,11 +24,7 @@ export interface Player {
   style: string; // attacking playing style
   def_style: string; // defensive playing style (v6.0.0+)
   starter: boolean;
-}
-
-export interface Styles {
-  style: string;
-  def_style: string;
+  card: number | null; // card identity from the lineup screen (styles are known per card); null when typed in
 }
 
 export interface TeamSheet {
@@ -59,7 +55,7 @@ export interface Sheet {
 export interface SheetReply {
   saved: boolean;
   sheet: Sheet;
-  known_styles: Record<string, Styles>;
+  cards: Record<string, string>; // card id -> its crop in this match (path under /media/)
 }
 
 export const KIND_LABEL: Record<Kind, string> = {
@@ -127,4 +123,5 @@ export const emptyPlayer = (): Player => ({
   style: '',
   def_style: '',
   starter: true,
+  card: null,
 });
