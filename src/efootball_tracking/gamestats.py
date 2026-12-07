@@ -29,6 +29,8 @@ SCAN_SIZE = (192, 108)
 ROW_TOL = 22                # px (1080p): boxes this close in y are one row
 MOMENTS = {"intervalo": "half", "half time": "half", "fim de jogo": "full", "full time": "full"}
 POSSESSION = ("posse de bola", "possession")
+SCORE_CELL = (20, 110)      # px (1080p) from the table's middle to each score cell's inner and outer edge
+SCORE_ROW = (100, 10)       # px above the moment line: the score row's top and bottom
 CACHE_DIR = Path("data/stats")
 
 
@@ -181,12 +183,31 @@ class Reader:
                     float(b[:, 1].max()), str(txt)) for b, txt in zip(r.boxes, r.txts, strict=True)]
 
 
+def score_cells(reader: "Reader", img: np.ndarray, boxes: list[Box]) -> tuple[int | None, int | None]:
+    """The score read again cell by cell, enlarged: on the whole frame OCR can miss a
+    lone digit. `boxes` are the frame's, from a stats screen (see `parse`)."""
+    mid = next(b for b in boxes if _norm(b.text) in POSSESSION).cx
+    marker = next(b for b in boxes if any(k in _norm(b.text) for k in MOMENTS))
+    y0, y1 = max(int(marker.cy - SCORE_ROW[0]), 0), int(marker.cy - SCORE_ROW[1])
+    goals = []
+    for x0, x1 in ((mid - SCORE_CELL[1], mid - SCORE_CELL[0]), (mid + SCORE_CELL[0], mid + SCORE_CELL[1])):
+        cell = cv2.resize(img[y0:y1, int(x0):int(x1)], None, fx=2, fy=2, interpolation=cv2.INTER_CUBIC)
+        cell = cv2.copyMakeBorder(cell, 20, 20, 20, 20, cv2.BORDER_REPLICATE)
+        values = [v for b in reader.boxes(cell) if (v := _number(b.text)) is not None and v < 30]
+        goals.append(int(values[0]) if len(values) == 1 else None)
+    return goals[0], goals[1]
+
+
 def find(video: str) -> list[Screen]:
     """Every stats screen in the recording, one per moment (the most complete read)."""
     reader = Reader()
     best: dict[str, Screen] = {}
     for t in candidates(video):
-        screen = parse(reader.boxes(_frame(video, t)), t)
+        img = _frame(video, t)
+        boxes = reader.boxes(img)
+        screen = parse(boxes, t)
+        if screen is not None and (screen.home_goals is None or screen.away_goals is None):
+            screen.home_goals, screen.away_goals = score_cells(reader, img, boxes)
         if screen is not None and len(screen.stats) > len(best.get(screen.moment, Screen("", 0, None, None)).stats):
             best[screen.moment] = screen
     return sorted(best.values(), key=lambda s: s.t)

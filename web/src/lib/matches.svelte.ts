@@ -40,6 +40,11 @@ export const rival = (m: MatchSummary) => m.teams.find((t) => t.team === 'b');
 export const opponentKind = (m: MatchSummary): Opponent =>
   rival(m)?.played_by.trim().toUpperCase() === 'CPU' ? 'cpu' : 'people';
 
+/** Why a score can come from the HUD (MatchSummary.score_source "hud"). */
+export const HUD_SCORE_NOTE =
+  'Sem a tela de fim de jogo (desistência ou gravação cortada): placar do HUD no fim da gravação. ' +
+  'Numa desistência o placar oficial pode ser outro (3 x 0).';
+
 /** "BAR 2 x 1 MUN", home first as on the scoreboard. */
 export function scoreLine(m: MatchSummary): string {
   const [h, a] = [side(m, 'home')?.code ?? '?', side(m, 'away')?.code ?? '?'];

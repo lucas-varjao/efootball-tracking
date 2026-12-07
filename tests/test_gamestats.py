@@ -7,6 +7,8 @@ from the recording itself (~45 s, skipped when the video is missing).
 
 from pathlib import Path
 
+import cv2
+import numpy as np
 import pytest
 
 from efootball_tracking import gamestats as gs
@@ -58,6 +60,26 @@ def test_parse_rejects_other_screens():
 def test_parse_full_time_marker():
     full = [(*r[:4], "Fim de jogo") if r[4] == "Intervalo" else r for r in HALF_TIME]
     assert gs.parse(boxes(full)).moment == "full"
+
+
+FIXTURES = Path(__file__).parent / "fixtures"
+# Half-time screen of FSO's match on 2026-12-06 22:41 (score 0 x 1): the crop at (400, 150)
+# of the frame at 528 s, and the boxes RapidOCR read on the whole frame (it missed the "1").
+SCORE_CROP = (400, 150)
+MISSED_ONE = [
+    (437, 179, 833, 236, 'Faz Neymar... 2015'), (860, 184, 902, 233, '0'), (1084, 176, 1265, 239, 'fSociety'),
+    (900, 250, 1017, 285, 'Intervalo'), (873, 290, 1044, 328, 'Posse de bola'),
+]
+
+
+def test_score_read_again_cell_by_cell():
+    s = gs.parse(boxes(MISSED_ONE))
+    assert (s.moment, s.home_goals, s.away_goals) == ("half", None, None)
+    crop = cv2.imread(str(FIXTURES / "stats-half-score-0-1.png"))
+    img = np.zeros((1080, 1920, 3), np.uint8)
+    x, y = SCORE_CROP
+    img[y:y + crop.shape[0], x:x + crop.shape[1]] = crop
+    assert gs.score_cells(gs.Reader(), img, boxes(MISSED_ONE)) == (0, 1)
 
 
 VIDEO = Path("data/raw/2026-12-05_15-50-45.mp4")

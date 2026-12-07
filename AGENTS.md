@@ -73,6 +73,11 @@ See `README.md` (Portuguese) for the approach and roadmap.
     game's possession, shots, passes... `efb-match build` stores them and
     records `possession_error_half` / `possession_error_full` (estimate minus
     game, points) in `quality`: the automatic check of the possession estimate.
+    A score digit the whole-frame OCR missed is read again from its cell,
+    enlarged (`score_cells`). Without a full-time screen (the opponent quit,
+    or the recording was cut) the dashboard's match list takes the score from
+    the last HUD read once the clock is in the second half (`score_source:
+    "hud"`); a forfeit's official score can differ (3 x 0).
   - `lineup.py`: the pre-match screens by OCR (see "Lineup screens" below):
     lineups of both teams, coaches, team style, formations, the Titulares list
     (shirt numbers) and the four individual-instruction slots. Boxes cached in
