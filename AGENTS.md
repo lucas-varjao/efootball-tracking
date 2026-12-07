@@ -165,7 +165,13 @@ See `README.md` (Portuguese) for the approach and roadmap.
 ## Pipeline per recording
 
 Normal path: copy the recording into the inbox; the dashboard queues and
-processes it (~8 min for a 16 min match). By hand:
+processes it (~8 min for a 16 min match). From cachyos,
+`scripts/send-recordings.sh` does the whole round: copies every new OBS
+recording (verified with `cmp` before the queue sees it), waits for the
+queue, prints each match (side, score and its source, notes, checks against
+the stats screens) and, with `--delete`, removes the local copies whose job
+is done and whose `raw/` copy is identical. Given IDs, it only summarises
+them. Check what it prints: it is the review of each new recording. By hand:
 
 ```sh
 make serve                          # dashboard + queue, inbox data/inbox, http://127.0.0.1:8765
