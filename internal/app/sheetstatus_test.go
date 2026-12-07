@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-func TestSheetStatuses(t *testing.T) {
+func TestSheetSummaries(t *testing.T) {
 	a, _ := open(t)
 	ctx := t.Context()
 	complete := Sheet{
@@ -14,9 +14,8 @@ func TestSheetStatuses(t *testing.T) {
 			{Name: "Alfa", Position: "ca", Style: "oportunista", DefStyle: "pressao", Starter: true},
 			{Name: "Beta", Position: "zc", Style: "construtor", DefStyle: "pressao"}, // a substitute counts too
 		}},
-		Opp: TeamSheet{Style: "contra_ataque_rapido", Formation: "4-4-2", Players: []Player{
-			{Name: "Rival", Position: "mat", Starter: true}, // opponent styles are not asked for
-		}},
+		// The opponent's side may stay incomplete.
+		Opp: TeamSheet{Formation: "4-4-2", Players: []Player{{Name: "Rival", Starter: true}}},
 	}
 	partial := Sheet{
 		MatchID: "partial",
@@ -25,33 +24,34 @@ func TestSheetStatuses(t *testing.T) {
 			{Name: "Beta", Style: "construtor", DefStyle: "pressao", Starter: true},
 			{Name: "Gama", Starter: true},
 		}},
-		Opp: TeamSheet{Style: "contra_ataque_rapido", Players: []Player{{Name: "Rival", Starter: true}}},
+		Opp: TeamSheet{Style: "contra_ataque_rapido"},
 	}
 	for _, s := range []Sheet{complete, partial, {MatchID: "empty"}} {
 		if err := a.PutSheet(ctx, s); err != nil {
 			t.Fatal(err)
 		}
 	}
-	got, err := a.SheetStatuses(ctx)
+	got, err := a.SheetSummaries(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]SheetStatus{
-		"done": {Missing: []string{}},
-		"partial": {Missing: []string{
-			"estilo de jogo do time (seu time)",
-			"posição de 2 jogadores (seu time)",
-			"estilo ofensivo de 1 jogador (seu time)",
-			"estilo defensivo de 2 jogadores (seu time)",
-			"formação (adversário)",
-			"posição de 1 jogador (adversário)",
-		}},
-		"empty": {Missing: []string{
-			"estilo de jogo do time (seu time)", "formação (seu time)", "jogadores (seu time)",
-			"estilo de jogo do time (adversário)", "formação (adversário)", "jogadores (adversário)",
-		}},
+	want := map[string]SheetSummary{
+		"done": {
+			Status:   SheetStatus{Missing: []string{}},
+			OwnStyle: "posse_de_bola", OwnFormation: "4-2-1-3", OppFormation: "4-4-2",
+		},
+		"partial": {
+			Status: SheetStatus{Missing: []string{
+				"estilo de jogo do time",
+				"posição de 2 jogadores",
+				"estilo ofensivo de 1 jogador",
+				"estilo defensivo de 2 jogadores",
+			}},
+			OwnFormation: "4-2-1-3", OppStyle: "contra_ataque_rapido",
+		},
+		"empty": {Status: SheetStatus{Missing: []string{"estilo de jogo do time", "formação", "jogadores"}}},
 	}
 	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("SheetStatuses:\n got %#v\nwant %#v", got, want)
+		t.Fatalf("SheetSummaries:\n got %#v\nwant %#v", got, want)
 	}
 }

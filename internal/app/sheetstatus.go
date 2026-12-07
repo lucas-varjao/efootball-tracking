@@ -12,40 +12,43 @@ type SheetStatus struct {
 	Missing []string `json:"missing"`
 }
 
-// teamFill counts what one side of a sheet has filled in.
-type teamFill struct {
-	style, formation    string
-	players, noPosition int
-	noStyle, noDefStyle int // own side only: the opponent's player styles are not tracked
+// SheetSummary is what the match list needs from a saved sheet: its status and the
+// formation and team style (catalogue key) typed for each team.
+type SheetSummary struct {
+	Status                 SheetStatus
+	OwnStyle, OwnFormation string
+	OppStyle, OppFormation string
 }
 
-// missing lists what a side lacks: team style, formation, at least one player, and
-// every player's position; on the own side also every player's attacking and
-// defensive styles.
-func (t teamFill) missing(own bool) []string {
-	side := "adversário"
-	if own {
-		side = "seu time"
-	}
-	var out []string
+// ownFill counts what the user's side of a sheet has filled in. Only that side
+// counts toward completeness: the opponent's may stay incomplete.
+type ownFill struct {
+	style, formation    string
+	players, noPosition int
+	noStyle, noDefStyle int
+}
+
+// missing lists what the own side lacks: team style, formation, at least one
+// player, and every player's position, attacking and defensive styles
+// (substitutes too).
+func (t ownFill) missing() []string {
+	out := []string{}
 	if t.style == "" {
-		out = append(out, "estilo de jogo do time ("+side+")")
+		out = append(out, "estilo de jogo do time")
 	}
 	if t.formation == "" {
-		out = append(out, "formação ("+side+")")
+		out = append(out, "formação")
 	}
 	if t.players == 0 {
-		return append(out, "jogadores ("+side+")")
+		return append(out, "jogadores")
 	}
-	count := func(n int, what string) {
-		if n > 0 {
-			out = append(out, fmt.Sprintf("%s de %d jogador%s (%s)", what, n, plural(n), side))
+	for _, c := range []struct {
+		n    int
+		what string
+	}{{t.noPosition, "posição"}, {t.noStyle, "estilo ofensivo"}, {t.noDefStyle, "estilo defensivo"}} {
+		if c.n > 0 {
+			out = append(out, fmt.Sprintf("%s de %d jogador%s", c.what, c.n, plural(c.n)))
 		}
-	}
-	count(t.noPosition, "posição")
-	if own {
-		count(t.noStyle, "estilo ofensivo")
-		count(t.noDefStyle, "estilo defensivo")
 	}
 	return out
 }
@@ -57,32 +60,33 @@ func plural(n int) string {
 	return "es"
 }
 
-// SheetStatuses returns the status of every saved sheet, by match id. A match
+// SheetSummaries returns the summary of every saved sheet, by match id. A match
 // without a saved sheet has no entry.
-func (a *App) SheetStatuses(ctx context.Context) (map[string]SheetStatus, error) {
+func (a *App) SheetSummaries(ctx context.Context) (map[string]SheetSummary, error) {
 	rows, err := a.db.QueryContext(ctx, `
 SELECT s.match_id, s.own_style, s.own_formation, s.opp_style, s.opp_formation,
-       coalesce(sum(p.side = 'own'), 0),
-       coalesce(sum(p.side = 'own' AND p.position = ''), 0),
-       coalesce(sum(p.side = 'own' AND p.style = ''), 0),
-       coalesce(sum(p.side = 'own' AND p.def_style = ''), 0),
-       coalesce(sum(p.side = 'opp'), 0),
-       coalesce(sum(p.side = 'opp' AND p.position = ''), 0)
-FROM sheets s LEFT JOIN sheet_players p ON p.match_id = s.match_id
+       count(p.idx),
+       coalesce(sum(p.position = ''), 0),
+       coalesce(sum(p.style = ''), 0),
+       coalesce(sum(p.def_style = ''), 0)
+FROM sheets s LEFT JOIN sheet_players p ON p.match_id = s.match_id AND p.side = 'own'
 GROUP BY s.match_id`)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	out := map[string]SheetStatus{}
+	out := map[string]SheetSummary{}
 	for rows.Next() {
 		var id string
-		var own, opp teamFill
-		if err := rows.Scan(&id, &own.style, &own.formation, &opp.style, &opp.formation,
-			&own.players, &own.noPosition, &own.noStyle, &own.noDefStyle, &opp.players, &opp.noPosition); err != nil {
+		var sum SheetSummary
+		var own ownFill
+		if err := rows.Scan(&id, &sum.OwnStyle, &sum.OwnFormation, &sum.OppStyle, &sum.OppFormation,
+			&own.players, &own.noPosition, &own.noStyle, &own.noDefStyle); err != nil {
 			return nil, err
 		}
-		out[id] = SheetStatus{Missing: append(append([]string{}, own.missing(true)...), opp.missing(false)...)}
+		own.style, own.formation = sum.OwnStyle, sum.OwnFormation
+		sum.Status = SheetStatus{Missing: own.missing()}
+		out[id] = sum
 	}
 	return out, rows.Err()
 }

@@ -29,6 +29,9 @@
   const months = $derived([...new Set(matches.map((m) => monthKey(m.id)))]);
   const filtering = $derived(Object.entries(emptyFilters()).some(([k, v]) => filters[k as keyof typeof filters] !== v));
 
+  const OWN_FIRST = 'Em cima (azul) o seu time, embaixo o adversário. Formação e estilo: da ficha, senão das telas de escalação.';
+  const both = (mine: string, theirs: string) => `seu time ${mine || '?'}, adversário ${theirs || '?'}`;
+
   let search = $state<HTMLInputElement>();
   function onkeydown(e: KeyboardEvent) {
     const typing = e.target instanceof HTMLElement && e.target.closest('input, select, textarea');
@@ -78,8 +81,21 @@
     {#if filtering}· <button class="link" onclick={() => Object.assign(filters, emptyFilters())}>limpar filtros</button>{/if}
   </p>
 
+  {#snippet pair(own: string, opp: string, title: string)}
+    <span class="pair wide" {title}><span class="own">{own || '–'}</span><span>{opp || '–'}</span></span>
+  {/snippet}
+
   {#if !shown.length}
     <p class="muted">Nenhuma partida com esses filtros.</p>
+  {:else}
+    <div class="row head muted small" aria-hidden="true">
+      <span></span><span></span><span></span><span class="mid"></span>
+      <span class="wide" title={OWN_FIRST}>Formação</span>
+      <span class="wide" title={OWN_FIRST}>Estilo de jogo</span>
+      <span class="wide" title={OWN_FIRST}>Chutes a gol</span>
+      <span>Ficha</span>
+      <span class="wide right">Posse</span>
+    </div>
   {/if}
   {#each groups as g (g.key)}
     <h3 class="month">
@@ -93,6 +109,7 @@
       {#each g.matches as m (m.id)}
         {@const poss = ownPossession(m)}
         {@const st = sheetState(m)}
+        {@const shots = m.shots_on_target}
         <li>
           <a class="row" href="#/{encodeURIComponent(m.id)}">
             <span class="muted num">{when(m.id)}</span>
@@ -111,11 +128,18 @@
             {:else}
               <span class="res none" title="Placar não lido">–</span>
             {/if}
-            <span class="muted ellipsis" title="{own(m)?.name} contra {rival(m)?.played_by}">contra {rival(m)?.played_by || '?'}</span>
+            <span class="muted ellipsis mid" title="{own(m)?.name} contra {rival(m)?.played_by}">contra {rival(m)?.played_by || '?'}</span>
+            {@render pair(m.setup.a.formation, m.setup.b.formation, `Formação: ${both(m.setup.a.formation, m.setup.b.formation)}`)}
+            {@render pair(m.setup.a.style, m.setup.b.style, `Estilo de jogo: ${both(m.setup.a.style, m.setup.b.style)}`)}
+            {#if shots}
+              {@render pair(String(shots.a), String(shots.b), `Chutes a gol: ${both(String(shots.a), String(shots.b))}`)}
+            {:else}
+              <span class="muted wide" title="Sem a tela de fim de jogo">–</span>
+            {/if}
             <span class="sheet {st}" title={sheetNote(m)}>
               <span class="dot" aria-hidden="true"></span><span class="txt">{SHEET_LABEL[st]}</span>
             </span>
-            <span class="num muted right">{poss === null ? '' : `posse ${pct(poss)}`}</span>
+            <span class="num muted right wide">{poss === null ? '' : pct(poss)}</span>
           </a>
         </li>
       {/each}
@@ -172,13 +196,33 @@
   }
   .row {
     display: grid;
-    grid-template-columns: 150px minmax(120px, 170px) 28px minmax(0, 1fr) 130px 90px;
+    grid-template-columns: 140px minmax(120px, 160px) 22px minmax(80px, 1fr) 64px 150px 76px 90px 40px;
     gap: 12px;
     align-items: center;
-    padding: 7px 8px;
+    padding: 5px 8px;
     border-radius: 6px;
     color: inherit;
     text-decoration: none;
+  }
+  .row.head {
+    padding-top: 0;
+    padding-bottom: 0;
+    margin-top: 12px;
+  }
+  .pair {
+    display: grid;
+    font-size: 12px;
+    line-height: 16px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .pair > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .pair > span:not(.own) {
+    color: var(--text-secondary);
   }
   .row:hover,
   .row:focus-visible {
@@ -260,12 +304,19 @@
     padding: 0;
     font-size: 12px;
   }
+  @media (max-width: 1100px) {
+    .row {
+      grid-template-columns: 140px minmax(120px, 160px) 22px 64px minmax(100px, 1fr) 76px 90px 40px;
+    }
+    .mid {
+      display: none;
+    }
+  }
   @media (max-width: 640px) {
     .row {
-      grid-template-columns: 1fr auto 28px auto;
+      grid-template-columns: 1fr auto 22px auto;
     }
-    .row > :nth-child(4),
-    .row > :nth-child(6),
+    .wide,
     .sheet .txt {
       display: none;
     }

@@ -52,22 +52,22 @@ export function scoreLine(m: MatchSummary): string {
   return m.home_goals !== null ? `${h} ${m.home_goals} x ${m.away_goals} ${a}` : `${h} x ${a}`;
 }
 
-/** How far the match sheet is filled in: positions, team style and formation of both
- *  teams, and the attacking and defensive styles of Lucas's players. */
+/** How far the match sheet is filled in, counting only Lucas's side: team style,
+ *  formation, and every player's position, attacking and defensive styles. */
 export type SheetState = 'done' | 'partial' | 'none';
 export const sheetState = (m: MatchSummary): SheetState =>
   !m.sheet ? 'none' : m.sheet.missing.length ? 'partial' : 'done';
 export const SHEET_LABEL: Record<SheetState, string> = {
-  done: 'ficha completa',
-  partial: 'ficha incompleta',
-  none: 'sem ficha',
+  done: 'completa',
+  partial: 'incompleta',
+  none: 'não salva',
 };
 export const sheetNote = (m: MatchSummary): string =>
   !m.sheet
     ? 'Ficha da partida ainda não salva.'
     : m.sheet.missing.length
       ? `Ficha incompleta. Falta: ${m.sheet.missing.join('; ')}.`
-      : 'Ficha completa: posições, estilos dos jogadores, estilo de jogo e formação.';
+      : 'Ficha completa: posições, estilos dos jogadores, estilo de jogo e formação do seu time.';
 
 /** Share of the known possession that was Lucas's team's, 0..1; null when none was measured. */
 export function ownPossession(m: MatchSummary): number | null {
@@ -81,7 +81,7 @@ const fold = (s: string) =>
     .replace(/\p{Diacritic}/gu, '')
     .toLowerCase();
 
-/** Every word of q must appear in a team code or name, the opponent's player or the date. */
+/** Every word of q must appear in a team code or name, formation or style, the opponent's player or the date. */
 export function passes(m: MatchSummary, f: Filters): boolean {
   if (f.month && monthKey(m.id) !== f.month) return false;
   if (f.opponent && opponentKind(m) !== f.opponent) return false;
@@ -90,7 +90,13 @@ export function passes(m: MatchSummary, f: Filters): boolean {
   const words = fold(f.q).split(/\s+/).filter(Boolean);
   if (!words.length) return true;
   const hay = fold(
-    [...m.teams.flatMap((t) => [t.code, t.name]), rival(m)?.played_by ?? '', when(m.id), m.id].join(' '),
+    [
+      ...m.teams.flatMap((t) => [t.code, t.name]),
+      ...Object.values(m.setup).flatMap((s) => [s.formation, s.style]),
+      rival(m)?.played_by ?? '',
+      when(m.id),
+      m.id,
+    ].join(' '),
   );
   return words.every((w) => hay.includes(w));
 }

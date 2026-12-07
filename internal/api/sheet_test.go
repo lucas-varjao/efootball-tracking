@@ -3,12 +3,14 @@ package api_test
 import (
 	"encoding/json"
 	"io"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/lucas-varjao/efootball-tracking/internal/app"
+	"github.com/lucas-varjao/efootball-tracking/internal/store"
 )
 
 // send issues a request with a JSON body and decodes the reply into v (when not nil).
@@ -113,34 +115,64 @@ func TestSheetEndpoints(t *testing.T) {
 	}
 }
 
-// The match list carries the sheet's status: null until one is saved, then what it lacks.
-func TestMatchesSheetStatus(t *testing.T) {
-	srv := server(t)
+// The match list carries the sheet's status (null until one is saved, then what
+// the own side lacks), each team's formation and style (the sheet's win over the
+// lineup screens') and the shots on target of the full-time screen.
+func TestMatchesSheetAndSetup(t *testing.T) {
+	srv := server(t,
+		// m1: AVI (a) at home, UDI (b) away.
+		`INSERT INTO lineups VALUES ('m1', 'a', NULL, NULL, 'Posse de bola', 'defence', '4-3-3', NULL, '4-2-1-3')`,
+		`INSERT INTO lineups VALUES ('m1', 'b', NULL, NULL, 'Por fora', '', '3-1-4-2', NULL, NULL)`,
+		`INSERT INTO game_stats VALUES ('m1', 'full', 2, 'Chutes a gol', 7, 1)`,
+	)
 	type item struct {
-		ID    string           `json:"id"`
-		Sheet *app.SheetStatus `json:"sheet"`
+		ID            string                     `json:"id"`
+		Sheet         *app.SheetStatus           `json:"sheet"`
+		Setup         map[string]store.TeamSetup `json:"setup"`
+		ShotsOnTarget map[string]int             `json:"shots_on_target"`
 	}
 	var got []item
 	raw := send(t, "GET", srv.URL+"/api/matches", "", 200, &got)
 	if len(got) != 1 || got[0].Sheet != nil || !strings.Contains(raw, `"sheet":null`) {
 		t.Fatalf("before save: %s", raw)
 	}
-
-	url := srv.URL + "/api/matches/m1/sheet"
-	send(t, "PUT", url, `{"own":{"style":"posse_de_bola","formation":"4-2-1-3","players":[
-		{"name":"Alfa","position":"ca","style":"oportunista","def_style":"","starter":true}]},
-		"opp":{"style":"contra_ataque_rapido","formation":"4-4-2","players":[{"name":"Rival","position":"mat","starter":true}]}}`, 200, nil)
-	send(t, "GET", srv.URL+"/api/matches", "", 200, &got)
-	if got[0].Sheet == nil || !slices.Equal(got[0].Sheet.Missing, []string{"estilo defensivo de 1 jogador (seu time)"}) {
-		t.Fatalf("incomplete sheet: %+v", got[0].Sheet)
+	wantSetup := map[string]store.TeamSetup{
+		"a": {Formation: "4-2-1-3", Style: "Posse de bola"}, // the defence layout wins
+		"b": {Formation: "3-1-4-2", Style: "Por fora"},
+	}
+	if !maps.Equal(got[0].Setup, wantSetup) || !maps.Equal(got[0].ShotsOnTarget, map[string]int{"a": 7, "b": 1}) {
+		t.Fatalf("from the screens: setup %v, shots %v", got[0].Setup, got[0].ShotsOnTarget)
 	}
 
-	send(t, "PUT", url, `{"own":{"style":"posse_de_bola","formation":"4-2-1-3","players":[
-		{"name":"Alfa","position":"ca","style":"oportunista","def_style":"pressao","starter":true}]},
-		"opp":{"style":"contra_ataque_rapido","formation":"4-4-2","players":[{"name":"Rival","position":"mat","starter":true}]}}`, 200, nil)
+	// The opponent's side may stay empty; the own side lacks one defensive style.
+	url := srv.URL + "/api/matches/m1/sheet"
+	send(t, "PUT", url, `{"own":{"style":"quick_counter","formation":"4-1-2-3","players":[
+		{"name":"Alfa","position":"ca","style":"oportunista","def_style":"","starter":true}]}}`, 200, nil)
+	send(t, "GET", srv.URL+"/api/matches", "", 200, &got)
+	if got[0].Sheet == nil || !slices.Equal(got[0].Sheet.Missing, []string{"estilo defensivo de 1 jogador"}) {
+		t.Fatalf("incomplete sheet: %+v", got[0].Sheet)
+	}
+	wantSetup["a"] = store.TeamSetup{Formation: "4-1-2-3", Style: "Contra-ataque rápido"} // catalogue name
+	if !maps.Equal(got[0].Setup, wantSetup) {
+		t.Fatalf("with the sheet: setup %v", got[0].Setup)
+	}
+
+	send(t, "PUT", url, `{"own":{"style":"quick_counter","formation":"4-1-2-3","players":[
+		{"name":"Alfa","position":"ca","style":"oportunista","def_style":"pressao","starter":true}]}}`, 200, nil)
 	raw = send(t, "GET", srv.URL+"/api/matches", "", 200, &got)
 	if !strings.Contains(raw, `"sheet":{"missing":[]}`) {
 		t.Fatalf("complete sheet: %s", raw)
+	}
+}
+
+// Without lineups or the full-time screen: empty setups and null shots.
+func TestMatchesWithoutScreens(t *testing.T) {
+	srv := server(t, `DELETE FROM game_screens WHERE moment = 'full'`)
+	raw := send(t, "GET", srv.URL+"/api/matches", "", 200, nil)
+	for _, want := range []string{`"shots_on_target":null`, `"a":{"formation":"4-3-3","style":""}`, `"b":{"formation":"","style":""}`} {
+		if !strings.Contains(raw, want) {
+			t.Fatalf("reply lacks %s: %s", want, raw)
+		}
 	}
 }
 

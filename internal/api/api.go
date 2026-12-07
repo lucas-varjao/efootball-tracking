@@ -63,30 +63,6 @@ func files(dir fs.FS) http.Handler {
 	})
 }
 
-// matchItem is one match of GET /api/matches: the report's summary and how far
-// its match sheet is filled in.
-type matchItem struct {
-	store.MatchSummary
-	Sheet *app.SheetStatus `json:"sheet"` // nil: no sheet saved
-}
-
-func (s *Server) matches(w http.ResponseWriter, r *http.Request) {
-	ms, err := s.store.Matches(r.Context())
-	if err != nil {
-		reply(w, r, nil, err)
-		return
-	}
-	sheets, err := s.app.SheetStatuses(r.Context())
-	out := make([]matchItem, len(ms))
-	for i, m := range ms {
-		out[i].MatchSummary = m
-		if st, ok := sheets[m.ID]; ok {
-			out[i].Sheet = &st
-		}
-	}
-	reply(w, r, out, err)
-}
-
 func (s *Server) report(w http.ResponseWriter, r *http.Request) {
 	rep, err := s.store.Report(r.Context(), r.PathValue("id"))
 	reply(w, r, rep, err)

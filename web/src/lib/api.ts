@@ -37,8 +37,17 @@ export interface MatchSummary {
   score_source: 'game' | 'hud' | '';
   /** For team "a" (Lucas's); null without a score. */
   result: Result | null;
-  /** The match sheet: null until one is saved; `missing` is empty when it is filled in. */
+  /** The match sheet: null until one is saved; `missing` (what Lucas's side lacks) is empty when it is filled in. */
   sheet: { missing: string[] } | null;
+  /** By team: formation and team style, from the saved sheet, else the lineup screens ("" when unknown). */
+  setup: Record<TeamKey, TeamSetup>;
+  /** By team, from the full-time stats screen; null without it. */
+  shots_on_target: Record<TeamKey, number> | null;
+}
+
+export interface TeamSetup {
+  formation: string;
+  style: string;
 }
 
 export type Result = 'win' | 'draw' | 'loss';
