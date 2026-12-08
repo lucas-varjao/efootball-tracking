@@ -29,19 +29,31 @@ export function gameSeconds(reads: ClockRead[], t: number): number | null {
   return dp <= dn ? prev!.game_s : next!.game_s;
 }
 
-/** "34'", "45+2'", "90+3'": the minute in progress; past the half's end it is stoppage time. */
-export function minuteLabel(gameS: number, half: 1 | 2): string {
+/** Minute each period ends at: the halves, then extra time's two halves. */
+const PERIOD_ENDS = [45, 90, 105, 120];
+
+/** "34'", "45+2'", "90+3'", "105+1'": the minute in progress; past the end of its period
+ * (`periodStartS`, the clock when the period started) it is stoppage time. */
+export function minuteLabel(gameS: number, periodStartS: number): string {
   const minute = Math.floor(gameS / 60) + 1;
-  const end = half === 1 ? 45 : 90;
-  return minute > end ? `${end}+${minute - end}'` : `${minute}'`;
+  const end = PERIOD_ENDS.find((m) => m * 60 > periodStartS);
+  return end !== undefined && minute > end ? `${end}+${minute - end}'` : `${minute}'`;
+}
+
+/** The clock when the period of recording time `t` started: the first read after the last
+ * restart (the clock running back) at or before `t`. */
+export function periodStart(reads: ClockRead[], t: number): number {
+  let i = 0;
+  while (i + 1 < reads.length && reads[i + 1].t_s <= t) i++;
+  while (i > 0 && reads[i - 1].game_s <= reads[i].game_s) i--;
+  return reads[i]?.game_s ?? 0;
 }
 
 /** Game minute at recording time `t`, or null without a clock read nearby. */
-export function gameMinute(reads: ClockRead[], t: number, half: 1 | 2): string | null {
+export function gameMinute(reads: ClockRead[], t: number): string | null {
   const g = gameSeconds(reads, t);
-  return g === null ? null : minuteLabel(g, half);
+  return g === null ? null : minuteLabel(g, periodStart(reads, t));
 }
 
 /** Game minute, or the recording time (mm:ss) when the clock was not read nearby. */
-export const whenLabel = (reads: ClockRead[], t: number, half: 1 | 2): string =>
-  gameMinute(reads, t, half) ?? mmss(t);
+export const whenLabel = (reads: ClockRead[], t: number): string => gameMinute(reads, t) ?? mmss(t);

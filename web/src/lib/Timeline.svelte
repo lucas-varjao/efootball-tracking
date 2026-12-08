@@ -6,10 +6,11 @@
   interface Props {
     windows: Window[];
     teams: Team[];
-    half2: number | null;
+    /** Where later periods start (format.periodMarks). */
+    marks: { t: number; label: string }[];
     metric: Key;
   }
-  let { windows, teams, half2, metric }: Props = $props();
+  let { windows, teams, marks, metric }: Props = $props();
 
   const STEP = 5; // s per window (report.WINDOW_S)
   const H = 240;
@@ -94,10 +95,10 @@
         <path d={path(s.pts)} fill="none" stroke={teamColour(s.team)} stroke-width="2" stroke-linejoin="round" />
       {/each}
     {/if}
-    {#if half2 !== null}
-      <line x1={x(half2)} x2={x(half2)} y1={pad.t} y2={H - pad.b} class="half" />
-      <text x={x(half2) + 4} y={pad.t + 10} class="tick label">2º tempo</text>
-    {/if}
+    {#each marks as m (m.label)}
+      <line x1={x(m.t)} x2={x(m.t)} y1={pad.t} y2={H - pad.b} class="half" />
+      <text x={x(m.t) + 4} y={pad.t + 10} class="tick label">{m.label}</text>
+    {/each}
     {#if hoverT !== null}
       <line x1={x(hoverT + STEP / 2)} x2={x(hoverT + STEP / 2)} y1={pad.t} y2={H - pad.b} class="cross" />
       {#each hoverRows as r (r.team)}

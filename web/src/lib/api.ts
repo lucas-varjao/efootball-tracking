@@ -2,7 +2,8 @@
 
 export type TeamKey = 'a' | 'b';
 export type Phase = 'all' | 'in' | 'out';
-export type Half = 0 | 1 | 2;
+/** 0 = whole match, 3 = extra time (both its halves). */
+export type Half = 0 | 1 | 2 | 3;
 
 export interface Team {
   team: TeamKey;
@@ -35,6 +36,8 @@ export interface MatchSummary {
   /** "game": the full-time screen; "hud": the last HUD read (no full-time screen, as
    *  when the opponent quits; a forfeit's official score can differ); "": no score. */
   score_source: 'game' | 'hud' | '';
+  /** The match went to extra time: the score is after 120 minutes. */
+  extra_time: boolean;
   /** For team "a" (Lucas's); null without a score. */
   result: Result | null;
   /** The match sheet: null until one is saved; `missing` (what Lucas's side lacks) is empty when it is filled in. */
@@ -106,6 +109,7 @@ export interface Report {
     fps: number;
     duration_s: number;
     half2_start_s: number | null;
+    extra_start_s: number | null;
     heat_cell_m: number;
     processed_at: string;
   };

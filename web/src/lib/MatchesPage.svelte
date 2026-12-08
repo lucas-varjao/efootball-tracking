@@ -128,6 +128,9 @@
               {#if m.score_source === 'hud'}
                 <span class="hud muted" title={HUD_SCORE_NOTE}>HUD</span>
               {/if}
+              {#if m.extra_time}
+                <span class="hud muted" title="Placar depois da prorrogação">prorr.</span>
+              {/if}
             </span>
             {#if m.result}
               <span class="res {m.result}" title={RESULT_LABEL[m.result]}>{RESULT_SHORT[m.result]}</span>

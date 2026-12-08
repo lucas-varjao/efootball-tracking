@@ -27,7 +27,15 @@
   import PossessionBar from './lib/PossessionBar.svelte';
   import Quality from './lib/Quality.svelte';
   import Timeline from './lib/Timeline.svelte';
-  import { HALF_LABEL, METRIC_LABEL, PHASE_LABEL, teamColour, type MetricKey } from './lib/format';
+  import {
+    HALF_LABEL,
+    METRIC_LABEL,
+    PHASE_LABEL,
+    halvesOf,
+    periodMarks,
+    teamColour,
+    type MetricKey,
+  } from './lib/format';
 
   // The list is replaced in place when a processing ends, so an open page keeps its state.
   let list = $state<MatchSummary[] | null>(null);
@@ -70,8 +78,13 @@
   function choose(list: MatchSummary[]): string {
     return list.some((m) => m.id === route.id) ? route.id : (list[0]?.id ?? '');
   }
+  // Another match: extra time (half 3) may not exist there.
+  function leave() {
+    correcting = false;
+    if (half === 3) half = 0;
+  }
   function go(id: string, view: View) {
-    if (id !== route.id) correcting = false;
+    if (id !== route.id) leave();
     route = { id, view };
     location.hash = `#/${encodeURIComponent(id)}${view === 'sheet' ? '/ficha' : ''}`;
   }
@@ -88,7 +101,6 @@
         if (p.role !== null) m.set(`${l.team}-${p.role}`, { name: p.name, image: p.image && mediaUrl(p.image) });
     return m;
   }
-  const halves: Half[] = [0, 1, 2];
   const phasesList: Phase[] = ['all', 'in', 'out'];
   const metrics: (MetricKey | 'possession')[] = ['line_height', 'length', 'width', 'area', 'possession'];
 </script>
@@ -96,7 +108,7 @@
 <svelte:window
   onhashchange={() => {
     const next = parseHash();
-    if (next.id !== route.id) correcting = false;
+    if (next.id !== route.id) leave();
     route = next;
   }}
 />
@@ -211,7 +223,7 @@
 
           <div class="filters">
             <div class="seg" role="group" aria-label="Tempo">
-              {#each halves as h (h)}
+              {#each halvesOf(rep.match) as h (h)}
                 <button aria-pressed={half === h} onclick={() => (half = h)}>{HALF_LABEL[h]}</button>
               {/each}
             </div>
@@ -227,7 +239,7 @@
               <h2>Formação média</h2>
               <p class="muted small">
                 Posição média de cada função ({PHASE_LABEL[phase].toLowerCase()}, {HALF_LABEL[half].toLowerCase()}).
-                {teamName('a').code} ataca → e {teamName('b').code} ataca ←, nos dois tempos. Clique numa função
+                {teamName('a').code} ataca → e {teamName('b').code} ataca ←, {rep.match.extra_start_s === null ? 'nos dois tempos' : 'em todos os tempos'}. Clique numa função
                 para ver o mapa de calor dela.
               </p>
               <div class="filters inner">
@@ -305,7 +317,7 @@
                 <span><span class="swatch" style:background={teamColour(t.team)}></span>{t.name}</span>
               {/each}
             </div>
-            <Timeline windows={rep.windows} teams={rep.teams} half2={rep.match.half2_start_s} {metric} />
+            <Timeline windows={rep.windows} teams={rep.teams} marks={periodMarks(rep.match)} {metric} />
           </section>
 
           <section class="card">
