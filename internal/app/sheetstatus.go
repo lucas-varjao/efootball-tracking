@@ -13,31 +13,43 @@ type SheetStatus struct {
 }
 
 // SheetSummary is what the match list needs from a saved sheet: its status and the
-// formation and team style (catalogue key) typed for each team.
+// team style (catalogue key) and formations typed for each team.
 type SheetSummary struct {
-	Status                 SheetStatus
-	OwnStyle, OwnFormation string
-	OppStyle, OppFormation string
+	Status   SheetStatus
+	Own, Opp SetupTyped
+}
+
+// SetupTyped is a team's style and formations in a saved sheet (see TeamSheet).
+type SetupTyped struct {
+	Style                   string
+	Fluid                   bool
+	Formation, DefFormation string
 }
 
 // ownFill counts what the user's side of a sheet has filled in. Only that side
 // counts toward completeness: the opponent's may stay incomplete.
 type ownFill struct {
-	style, formation    string
+	SetupTyped
 	players, noPosition int
 	noStyle, noDefStyle int
 }
 
-// missing lists what the own side lacks: team style, formation, at least one
-// player, and every player's position, attacking and defensive styles
-// (substitutes too).
+// missing lists what the own side lacks: team style, formation (both of a fluid
+// one), at least one player, and every player's position, attacking and
+// defensive styles (substitutes too).
 func (t ownFill) missing() []string {
 	out := []string{}
-	if t.style == "" {
+	if t.Style == "" {
 		out = append(out, "estilo de jogo do time")
 	}
-	if t.formation == "" {
+	switch {
+	case !t.Fluid && t.Formation == "":
 		out = append(out, "formação")
+	case t.Fluid && t.Formation == "":
+		out = append(out, "formação ofensiva")
+	}
+	if t.Fluid && t.DefFormation == "" {
+		out = append(out, "formação defensiva")
 	}
 	if t.players == 0 {
 		return append(out, "jogadores")
@@ -64,7 +76,8 @@ func plural(n int) string {
 // without a saved sheet has no entry.
 func (a *App) SheetSummaries(ctx context.Context) (map[string]SheetSummary, error) {
 	rows, err := a.db.QueryContext(ctx, `
-SELECT s.match_id, s.own_style, s.own_formation, s.opp_style, s.opp_formation,
+SELECT s.match_id, s.own_style, s.own_fluid, s.own_formation, s.own_def_formation,
+       s.opp_style, s.opp_fluid, s.opp_formation, s.opp_def_formation,
        count(p.idx),
        coalesce(sum(p.position = ''), 0),
        coalesce(sum(p.style = ''), 0),
@@ -80,11 +93,12 @@ GROUP BY s.match_id`)
 		var id string
 		var sum SheetSummary
 		var own ownFill
-		if err := rows.Scan(&id, &sum.OwnStyle, &sum.OwnFormation, &sum.OppStyle, &sum.OppFormation,
+		if err := rows.Scan(&id, &sum.Own.Style, &sum.Own.Fluid, &sum.Own.Formation, &sum.Own.DefFormation,
+			&sum.Opp.Style, &sum.Opp.Fluid, &sum.Opp.Formation, &sum.Opp.DefFormation,
 			&own.players, &own.noPosition, &own.noStyle, &own.noDefStyle); err != nil {
 			return nil, err
 		}
-		own.style, own.formation = sum.OwnStyle, sum.OwnFormation
+		own.SetupTyped = sum.Own
 		sum.Status = SheetStatus{Missing: own.missing()}
 		out[id] = sum
 	}

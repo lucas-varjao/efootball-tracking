@@ -13,25 +13,28 @@ read by OCR from the pre-match (and half-time) menus of a recording.
   instruction of each; an instruction's detail page shows the chosen player
   under its mini pitch.
 
+A team with fluid formation lines up differently with and without the ball:
+its screen (own or opponent's) has the "Ataque" / "Defesa" label and the
+"Alternar ATQ/DEF" toggle, and each layout its own formation label (the label
+names the positions, so a layout that only moves players can keep it). A team
+without one has neither.
+
 Keyframes are prefiltered cheaply (the yellow team-strength number, the white
 "Titulares" bar) and only those are read; their OCR boxes are cached in
-data/lineups/<id>.json, so parsing can change without reading again.
+data/lineups/<id>.json, so parsing can change without reading again
+(`lineup_video.py`).
 """
 
 import difflib
 import json
+import math
 import re
-import subprocess
 from collections import Counter, defaultdict
 from dataclasses import asdict, dataclass, field
-from pathlib import Path
 
-import cv2
 import numpy as np
 
-from . import gamestats as gs
 from .gamestats import Box, _norm
-from .video import keyframe_times
 
 POSITIONS = {"GO", "ZC", "LE", "LD", "VOL", "MLG", "MLE", "MLD", "MAT", "PTE", "PTD", "SA", "CA"}
 PITCH = (395, 45, 1530, 945)            # lineup pitch frame, 1080p
@@ -49,9 +52,7 @@ NAME_MATCH = 0.6                        # difflib ratio to take a Titulares name
 NAME_DY = 62                            # card centre above the top of its name plate, px
 MIN_LABELS = 8                          # position labels that make a lineup without a formation read
 RATING = (40, 130)
-
-SCAN = (384, 216)                       # prefilter scale (0.2)
-CACHE_DIR = Path("data/lineups")
+SAME_LAYOUT_PX = 20                     # two layouts with every card this close are one
 
 
 @dataclass
@@ -68,6 +69,7 @@ class Card:
     reads: list[tuple[float, float, float]] = field(default_factory=list)  # (t, x, y) of every read of it
     card_id: int | None = None          # card identity (cards.assign)
     card_distance: float | None = None  # to the known card it matched; None for a new card
+    at: dict[str, tuple[float, float]] = field(default_factory=dict)   # fluid formation: layout -> centre, px
 
 
 @dataclass
@@ -90,6 +92,7 @@ class TeamLineup:
     panel: list[str] = field(default_factory=list)      # distinct NAME_PANEL texts over the screens
     formations: dict[str, str] = field(default_factory=dict)    # tab -> formation
     tab: str = ""                       # layout of `cards`
+    fluid: bool = False                 # attack and defence layouts (see the module doc)
     cards: list[Card] = field(default_factory=list)
     photo_t: float | None = None        # frame with an unobstructed coach photo
     coach_image: str = ""
@@ -131,6 +134,15 @@ def _has(boxes: list[Box], text: str) -> bool:
     return any(text in _norm(b.text) for b in boxes)
 
 
+def formation_label(text: str) -> str | None:
+    """A formation as the game labels it ("4-2-1-3"): its lines add up to the 10
+    outfield players, which drops partial reads ("2-1-3")."""
+    text = text.strip()
+    if FORMATION_RE.fullmatch(text) and sum(int(d) for d in text.split("-")) == 10:
+        return text
+    return None
+
+
 def parse_screen(boxes: list[Box], t: float = 0.0) -> Screen | None:
     """A lineup screen with the full pitch in view, None otherwise."""
     if not _has(boxes, "forca coletiva"):
@@ -142,8 +154,8 @@ def parse_screen(boxes: list[Box], t: float = 0.0) -> Screen | None:
     team = "a" if button == "pronto" else "b"
     pitch = [b for b in boxes if _inside(b, PITCH)]
     labels = [b for b in pitch if b.text.strip().upper() in POSITIONS]
-    formation = next((b.text.strip() for b in pitch if b.cy > 850 and b.x1 < 700
-                      and FORMATION_RE.fullmatch(b.text.strip())), None)
+    formation = next((f for b in pitch if b.cy > 850 and b.x1 < 700
+                      and (f := formation_label(b.text))), None)
     if formation is None and len(labels) < MIN_LABELS:
         return None                     # the pitch is shifted (instructions detail) or covered
     style = next((b.text.strip() for b in pitch if b.cy > 850 and b.x1 > 1300
@@ -252,9 +264,59 @@ def _merge(screens: list[Screen]) -> TeamLineup:
     # out-of-possession shape.
     reads = Counter(s.tab for s in screens)
     team.tab = max(("defence", "", "attack"), key=lambda t: (reads[t], -("defence", "", "attack").index(t)))
+    team.cards = _cards([s for s in screens if s.tab == team.tab])
+    tabs = [tab for tab in reads if tab]
+    for tab in tabs:
+        pairs = ([(c, c) for c in team.cards] if tab == team.tab
+                 else _pair_by_name(team.cards, _cards([s for s in screens if s.tab == tab])))
+        for c, o in pairs:
+            c.at[tab] = (o.x, o.y)
+    team.fluid = bool(tabs) and not _same_layouts(team)
+    if not team.fluid:
+        for c in team.cards:
+            c.at = {}
+    return team
+
+
+def _name_score(a: str, b: str) -> float:
+    """How alike two reads of a name are; a layout seen on few frames has names cut
+    short ("Ibrahi") or missing their first part ("Cubarsí")."""
+    a, b = _norm(a), _norm(b)
+    if not a or not b:
+        return 0.0
+    short, long_ = sorted((a, b), key=len)
+    if len(short) >= 4 and short in long_:
+        return 0.9
+    return difflib.SequenceMatcher(None, a, b).ratio()
+
+
+def _pair_by_name(cards: list[Card], others: list[Card]) -> list[tuple[Card, Card]]:
+    """Each card with the read of the same player in another layout, best names first."""
+    pairs = sorted(((_name_score(c.name, o.name), i, j) for i, c in enumerate(cards)
+                    for j, o in enumerate(others)), reverse=True)
+    used_c, used_o, out = set(), set(), []
+    for score, i, j in pairs:
+        if score >= NAME_MATCH and i not in used_c and j not in used_o:
+            used_c.add(i)
+            used_o.add(j)
+            out.append((cards[i], others[j]))
+    return out
+
+
+def _same_layouts(team: TeamLineup) -> bool:
+    """Both layouts seen, with one formation label and every card in the same place:
+    the tabs show one lineup."""
+    placed = [c.at for c in team.cards if len(c.at) == 2]
+    return (len(placed) >= 8 and len({team.formations.get(t) for t in ("attack", "defence")}) == 1
+            and all(math.dist(at["attack"], at["defence"]) < SAME_LAYOUT_PX for at in placed))
+
+
+def _cards(screens: list[Screen]) -> list[Card]:
+    """The 11 cards of one layout over its screens."""
+    out: list[Card] = []
     groups: list[list[Card]] = []
     named = {}                          # frame -> cards read with a name (fewer: something covers it)
-    for s in (s for s in screens if s.tab == team.tab):
+    for s in screens:
         named[s.t] = sum(bool(c.name) for c in s.cards)
         for c in s.cards:
             g = next((g for g in groups if abs(g[0].x - c.x) < 30 and abs(g[0].y - c.y) < 30), None)
@@ -274,12 +336,11 @@ def _merge(screens: list[Screen]) -> TeamLineup:
                   default=g[0])
         # A spot can show another card in other frames (a swap): only the reads with its name.
         reads = sorted({(c.t, c.x, c.y) for c in g if c.name == name}) or [(src.t, src.x, src.y)]
-        team.cards.append(Card(_vote([c.position for c in g]), name,
-                               Counter(c.rating for c in g if c.rating).most_common(1)[0][0]
-                               if any(c.rating for c in g) else None, src.x, src.y, src.t,
-                               reads=reads))
-    team.cards.sort(key=lambda c: (-c.y, c.x))      # goalkeeper first, then up the pitch
-    return team
+        out.append(Card(_vote([c.position for c in g]), name,
+                        Counter(c.rating for c in g if c.rating).most_common(1)[0][0]
+                        if any(c.rating for c in g) else None, src.x, src.y, src.t, reads=reads))
+    out.sort(key=lambda c: (-c.y, c.x))      # goalkeeper first, then up the pitch
+    return out
 
 
 def _number_cards(team: TeamLineup, lists: list[list[tuple[int | None, str]]]) -> None:
@@ -338,8 +399,11 @@ def detect(frames: list[tuple[float, list[Box]]], kickoff: float | None = None) 
     later = [f for f in frames if kickoff is not None and f[0] >= kickoff and pre is not frames]
     screens = [s for t, b in pre if (s := parse_screen(b, t)) is not None]
     teams = {}
+    # A team whose screens show the attack / defence label always shows one: a screen of
+    # it without the label is mid-animation (the label fades in after the layout switch).
+    labelled = {s.team for s in screens if s.tab}
     for team in ("a", "b"):
-        mine = [s for s in screens if s.team == team]
+        mine = [s for s in screens if s.team == team and (s.tab or team not in labelled)]
         if mine:
             teams[team] = _merge(mine)
     starters = [rows for _, b in frames if len(rows := parse_starters(b)) >= 11]
@@ -364,7 +428,7 @@ def detect(frames: list[tuple[float, list[Box]]], kickoff: float | None = None) 
         reads = []
         for t, b in later:
             s = parse_screen(b, t)
-            if s is not None and s.team == team:
+            if s is not None and s.team == team and (s.tab or team not in labelled):
                 reads.append((t, "style", s.style or ""))
                 reads.append((t, f"formation_{s.tab}" if s.tab else "formation", s.formation or ""))
         start = {"style": tl.style, **{(f"formation_{k}" if k else "formation"): v
@@ -379,86 +443,12 @@ def detect(frames: list[tuple[float, list[Box]]], kickoff: float | None = None) 
     return Detected(teams, assigned, starters, sorted(changes, key=lambda c: c.t))
 
 
-# --- reading the recording -------------------------------------------------
-
-def candidates(video: str) -> list[float]:
-    """Keyframes that may show a lineup / Titulares / instructions screen."""
-    w, h = SCAN
-    times = keyframe_times(video)
-    proc = subprocess.Popen(["ffmpeg", "-v", "error", "-nostdin", "-skip_frame", "nokey", "-i", video,
-                             "-vf", f"scale={w}:{h}", "-fps_mode", "passthrough", "-f", "rawvideo",
-                             "-pix_fmt", "bgr24", "-"], stdout=subprocess.PIPE)
-    assert proc.stdout is not None
-    out = []
-    try:
-        for t in times:
-            buf = proc.stdout.read(w * h * 3)
-            if len(buf) < w * h * 3:
-                break
-            hsv = cv2.cvtColor(np.frombuffer(buf, np.uint8).reshape(h, w, 3), cv2.COLOR_BGR2HSV)
-            force = (cv2.inRange(hsv[51:66, 325:361], *map(np.array, gs.YELLOW_HSV)) > 0).mean()
-            bar = hsv[36:42, 34:108]
-            white = ((bar[..., 2] > 200) & (bar[..., 1] < 40)).mean()
-            if force >= 0.12 or white >= 0.5:
-                out.append(t)
-    finally:
-        proc.stdout.close()
-        proc.wait()
-    return out
-
-
-def read(video: str, refresh: bool = False) -> list[tuple[float, list[Box]]]:
-    """OCR boxes of the candidate keyframes, cached in data/lineups/<id>.json."""
-    path = CACHE_DIR / f"{Path(video).stem}.json"
-    if path.exists() and not refresh:
-        return [(f["t"], [Box(*b) for b in f["boxes"]]) for f in json.loads(path.read_text())]
-    reader = gs.Reader()
-    frames = [(t, reader.boxes(gs._frame(video, t))) for t in candidates(video)]
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps([{"t": t, "boxes": [[round(b.x0), round(b.y0), round(b.x1), round(b.y1), b.text]
-                                                   for b in bx]} for t, bx in frames], ensure_ascii=False))
-    return frames
-
-
-class Frames:
-    """Frames of one recording by time, decoded once."""
-
-    def __init__(self, video: str) -> None:
-        self.video = video
-        self.cache: dict[float, np.ndarray] = {}
-
-    def __call__(self, t: float) -> np.ndarray:
-        if t not in self.cache:
-            self.cache[t] = gs._frame(self.video, t)
-        return self.cache[t]
-
-
-def save_images(frame: Frames, det: Detected, media: Path, match_id: str,
-                aligned: dict[tuple[str, int], np.ndarray] | None = None) -> None:
-    """Card and coach crops as PNG under media/<match_id>/; sets Card.image / coach_image.
-    A card's crop is its aligned one (cards.read, by (team, 1-based idx)) when found."""
-    out = media / match_id
-    out.mkdir(parents=True, exist_ok=True)
-    aligned = aligned or {}
-    for team in det.teams.values():
-        for i, c in enumerate(team.cards):
-            crop = aligned.get((team.team, i + 1))
-            if crop is None:
-                x0, y0 = int(c.x - (CARD[2] - CARD[0]) / 2), int(c.y - (CARD[3] - CARD[1]) / 2)
-                crop = frame(c.t)[max(y0, 0):y0 + CARD[3] - CARD[1], max(x0, 0):x0 + CARD[2] - CARD[0]]
-            name = f"card-{team.team}-{i + 1:02d}.png"
-            cv2.imwrite(str(out / name), crop)
-            c.image = f"{match_id}/{name}"
-        if team.photo_t is not None:
-            x0, y0, x1, y1 = COACH_PHOTO
-            cv2.imwrite(str(out / f"coach-{team.team}.png"), frame(team.photo_t)[y0:y1, x0:x1])
-            team.coach_image = f"{match_id}/coach-{team.team}.png"
-
-
-def pitch_xy(c: Card) -> tuple[float, float]:
-    """Card centre on the lineup pitch: x 0..1 left to right, y 0 own goal line .. 1 opponent's."""
+def pitch_xy(c: Card, layout: str | None = None) -> tuple[float, float]:
+    """Card centre on the lineup pitch: x 0..1 left to right, y 0 own goal line .. 1 opponent's.
+    With `layout`, its place on that layout (Card.at) instead."""
+    x, y = c.at[layout] if layout else (c.x, c.y)
     x0, y0, x1, y1 = PITCH
-    return (c.x - x0) / (x1 - x0), (y1 - c.y) / (y1 - y0)
+    return (x - x0) / (x1 - x0), (y1 - y) / (y1 - y0)
 
 
 LAYOUT_PHASE = {"defence": "out", "attack": "in", "": "all"}
@@ -498,7 +488,8 @@ def to_json(det: Detected) -> str:
 
 def from_json(text: str) -> Detected:
     d = json.loads(text)
-    teams = {k: TeamLineup(**{**t, "cards": [Card(**c) for c in t["cards"]]}) for k, t in d["teams"].items()}
+    teams = {k: TeamLineup(**{**t, "cards": [Card(**{**c, "at": {lay: tuple(xy) for lay, xy in c.get("at", {}).items()}})
+                                             for c in t["cards"]]}) for k, t in d["teams"].items()}
     return Detected(teams, [Slot(**s) for s in d["slots"]],
                     [[tuple(r) for r in rows] for rows in d["starters"]],
                     [Change(**c) for c in d.get("changes", [])])

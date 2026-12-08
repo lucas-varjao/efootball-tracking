@@ -29,7 +29,11 @@ export interface Player {
 
 export interface TeamSheet {
   style: string;
+  /** Lines up differently with and without the ball: formation is then the attacking one. */
+  fluid: boolean;
   formation: string;
+  /** A fluid formation's defensive one; ignored (stored as "") without it. */
+  def_formation: string;
   coach: string;
   players: Player[];
 }

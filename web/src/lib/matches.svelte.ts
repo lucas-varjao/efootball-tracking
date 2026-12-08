@@ -1,5 +1,5 @@
 // The match list: labels, the filters of #/partidas (kept while the app is open) and the filtering itself.
-import type { MatchSummary, Result, Team } from './api';
+import { setupFormation, type MatchSummary, type Result, type Team } from './api';
 
 export const RESULT_LABEL: Record<Result, string> = { win: 'Vitória', draw: 'Empate', loss: 'Derrota' };
 export const RESULT_SHORT: Record<Result, string> = { win: 'V', draw: 'E', loss: 'D' };
@@ -92,7 +92,7 @@ export function passes(m: MatchSummary, f: Filters): boolean {
   const hay = fold(
     [
       ...m.teams.flatMap((t) => [t.code, t.name]),
-      ...Object.values(m.setup).flatMap((s) => [s.formation, s.style]),
+      ...Object.values(m.setup).flatMap((s) => [setupFormation(s), s.style]),
       rival(m)?.played_by ?? '',
       when(m.id),
       m.id,

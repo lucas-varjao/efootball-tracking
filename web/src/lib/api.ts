@@ -46,9 +46,16 @@ export interface MatchSummary {
 }
 
 export interface TeamSetup {
+  /** With a fluid formation the attacking one. */
   formation: string;
+  /** A fluid formation's defensive one; "" otherwise or when unknown. */
+  def_formation: string;
   style: string;
 }
+
+/** "4-2-1-3", or "4-2-1-3/4-3-3" (attacking/defensive) for a fluid formation. */
+export const setupFormation = (s: TeamSetup) =>
+  s.def_formation ? `${s.formation || '?'}/${s.def_formation}` : s.formation;
 
 export type Result = 'win' | 'draw' | 'loss';
 
@@ -202,7 +209,11 @@ export interface LineupCard {
   y: number;
   role: number | null;
   image: string | null;
+  /** Fluid formation: where the card is on each layout it was read on. */
+  at: Partial<Record<Layout, { x: number; y: number }>>;
 }
+
+export type Layout = 'attack' | 'defence';
 
 export interface Lineup {
   team: TeamKey;
@@ -213,6 +224,8 @@ export interface Lineup {
   formation: string | null;
   formation_attack: string | null;
   formation_defence: string | null;
+  /** Lines up differently with and without the ball; null when processed before this was read. */
+  fluid: boolean | null;
   players: LineupCard[];
 }
 

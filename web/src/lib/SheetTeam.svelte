@@ -63,10 +63,20 @@
       {#if unknown(teamStyles, team.style)}<option value={team.style}>{team.style} (fora do catálogo)</option>{/if}
     </select>
   </label>
+  <label class="check" title="Formação ofensiva e defensiva diferentes (abas Ataque/Defesa na escalação)">
+    <input type="checkbox" bind:checked={team.fluid} />
+    <span>Formação fluida</span>
+  </label>
   <label>
-    <span class="muted">Formação</span>
+    <span class="muted">{team.fluid ? 'Formação ofensiva' : 'Formação'}</span>
     <input bind:value={team.formation} placeholder="4-2-1-3" size="8" />
   </label>
+  {#if team.fluid}
+    <label>
+      <span class="muted">Formação defensiva</span>
+      <input bind:value={team.def_formation} placeholder="4-3-3" size="8" />
+    </label>
+  {/if}
   <label class="grow">
     <span class="muted">Técnico</span>
     <input bind:value={team.coach} />
@@ -149,6 +159,13 @@
   .grow {
     flex: 1;
     min-width: 140px;
+  }
+  label.check {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    align-self: end;
+    padding-bottom: 6px;
   }
   table {
     width: 100%;

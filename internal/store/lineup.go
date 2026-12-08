@@ -8,15 +8,18 @@ import (
 // Lineup is a team's lineup screen as read by OCR (lineup.py): text as the
 // game shows it, images as paths under the media directory.
 type Lineup struct {
-	Team             string       `json:"team"`
-	Coach            *string      `json:"coach"`
-	CoachImage       *string      `json:"coach_image"`
-	Style            *string      `json:"style"`
-	Layout           string       `json:"layout"` // "attack", "defence" or "" (unlabelled) for the cards
-	Formation        *string      `json:"formation"`
-	FormationAttack  *string      `json:"formation_attack"`
-	FormationDefence *string      `json:"formation_defence"`
-	Players          []LineupCard `json:"players"`
+	Team             string  `json:"team"`
+	Coach            *string `json:"coach"`
+	CoachImage       *string `json:"coach_image"`
+	Style            *string `json:"style"`
+	Layout           string  `json:"layout"` // "attack", "defence" or "" (unlabelled) for the cards
+	Formation        *string `json:"formation"`
+	FormationAttack  *string `json:"formation_attack"`
+	FormationDefence *string `json:"formation_defence"`
+	// Fluid says the team lines up differently with and without the ball (the
+	// screen's attack / defence tabs); nil for matches processed before it was read.
+	Fluid   *bool        `json:"fluid"`
+	Players []LineupCard `json:"players"`
 }
 
 // LineupCard is one player card; X/Y place it on the lineup pitch (0..1,
@@ -31,6 +34,15 @@ type LineupCard struct {
 	Role     *int    `json:"role"`
 	Image    *string `json:"image"`
 	Card     *int64  `json:"card"` // card identity (cards.py), the same card version across matches
+	// At places the card on each layout of a fluid formation ("attack", "defence")
+	// where it was read; empty otherwise.
+	At map[string]PitchPoint `json:"at"`
+}
+
+// PitchPoint is a place on the lineup pitch, as LineupCard.X / Y.
+type PitchPoint struct {
+	X float64 `json:"x"`
+	Y float64 `json:"y"`
 }
 
 // DetectedInstruction is an individual-instruction slot read from the game.
@@ -59,10 +71,10 @@ type Lineups struct {
 func (s *Store) lineups(ctx context.Context, tx *sql.Tx, id string) (Lineups, error) {
 	out := Lineups{Teams: []Lineup{}, Instructions: []DetectedInstruction{}, Changes: []LineupChange{}}
 	err := each(ctx, tx, `SELECT team, coach, coach_image, style, layout, formation, formation_attack,
-		formation_defence FROM lineups WHERE match_id = ? ORDER BY team`, id, func(rows *sql.Rows) error {
+		formation_defence, fluid FROM lineups WHERE match_id = ? ORDER BY team`, id, func(rows *sql.Rows) error {
 		l := Lineup{Players: []LineupCard{}}
 		err := rows.Scan(&l.Team, &l.Coach, &l.CoachImage, &l.Style, &l.Layout, &l.Formation,
-			&l.FormationAttack, &l.FormationDefence)
+			&l.FormationAttack, &l.FormationDefence, &l.Fluid)
 		out.Teams = append(out.Teams, l)
 		return err
 	})
@@ -70,14 +82,31 @@ func (s *Store) lineups(ctx context.Context, tx *sql.Tx, id string) (Lineups, er
 		return out, err
 	}
 	for i := range out.Teams {
+		t := &out.Teams[i]
 		err = each(ctx, tx, `SELECT p.position, p.name, p.number, p.rating, p.x, p.y, p.role, p.image, c.card_id
 			FROM lineup_players p LEFT JOIN lineup_cards c USING (match_id, team, idx)
-			WHERE p.match_id = ? AND p.team = ? ORDER BY p.idx`, []any{id, out.Teams[i].Team}, func(rows *sql.Rows) error {
-			var c LineupCard
+			WHERE p.match_id = ? AND p.team = ? ORDER BY p.idx`, []any{id, t.Team}, func(rows *sql.Rows) error {
+			c := LineupCard{At: map[string]PitchPoint{}}
 			err := rows.Scan(&c.Position, &c.Name, &c.Number, &c.Rating, &c.X, &c.Y, &c.Role, &c.Image, &c.Card)
-			out.Teams[i].Players = append(out.Teams[i].Players, c)
+			t.Players = append(t.Players, c)
 			return err
 		})
+		if err != nil {
+			return out, err
+		}
+		err = each(ctx, tx, `SELECT idx, layout, x, y FROM lineup_layouts WHERE match_id = ? AND team = ?`,
+			[]any{id, t.Team}, func(rows *sql.Rows) error {
+				var idx int
+				var layout string
+				var p PitchPoint
+				if err := rows.Scan(&idx, &layout, &p.X, &p.Y); err != nil {
+					return err
+				}
+				if idx >= 1 && idx <= len(t.Players) { // idx is 1-based and dense (lineup_players)
+					t.Players[idx-1].At[layout] = p
+				}
+				return nil
+			})
 		if err != nil {
 			return out, err
 		}

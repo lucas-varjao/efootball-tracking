@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from efootball_tracking import lineup
+from efootball_tracking import lineup, lineup_video
 from efootball_tracking.gamestats import Box
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -32,6 +32,11 @@ AVI = _load("lineup-avi-udi.json")
 # the team selected (22), the own lineup (29), the opponent's lineup on its attack (30)
 # and defence (31) layouts, the latter under a "Formação defensiva" banner.
 FSO = _load("lineup-fso-forfeit.json")
+# fSociety x Madrid Chamartin B (online): own fluid formation, attack (33 s) and defence
+# (35, its "4-3-3" from the enlarged cell, lineup_video.formation_cells) layouts; the
+# opponent without one (44); at half time the opponent's switches between 5-1-2-2 and
+# 5-2-3 (795.6, 798.6) and the own defence layout before its label shows (805.6).
+FLUID = _load("lineup-fluid.json")
 
 
 def test_opponent_lineup():
@@ -153,11 +158,71 @@ def test_match_roles_by_shape():
     assert lineup.match_roles(cards[:5], roles) == {}
 
 
+def test_formation_label_adds_up_to_ten():
+    assert lineup.formation_label(" 4-3-3 ") == "4-3-3"
+    assert lineup.formation_label("4-2-1-3") == "4-2-1-3"
+    assert lineup.formation_label("2-1-3") is None          # part of "4-2-1-3"
+    assert lineup.formation_label("Posse de bola") is None
+
+
+def test_fluid_formation_own_and_not_the_opponent():
+    det = lineup.detect(list(FLUID.items()), kickoff=92.35)
+    a, b = det.teams["a"], det.teams["b"]
+    assert (a.fluid, a.formations) == (True, {"attack": "4-2-1-3", "defence": "4-3-3"})
+    assert (b.fluid, b.formations) == (False, {"": "5-2-3"})
+    assert all(c.at == {} for c in b.cards)
+    # Every own card in both layouts, though the defence one shows on one frame with
+    # names cut short ("Ibrahi", "Cubarsí"). Bellingham drops from attacking midfield.
+    at = {c.name: c.at for c in a.cards}
+    assert len(at) == 11 and all(set(v) == {"attack", "defence"} for v in at.values())
+    assert at["Jude Bellingham"]["attack"][1] < at["Jude Bellingham"]["defence"][1] - 100
+
+
+def test_fluid_screen_without_its_label_is_a_transition():
+    # At 805.6 s the own defence layout is fading in: no "Defesa" label yet. It is no
+    # change of formation; the opponent's half-time switches (no labels) are.
+    det = lineup.detect(list(FLUID.items()), kickoff=92.35)
+    assert [(c.t, c.team, c.what, c.value) for c in det.changes if c.what.startswith("formation")] == [
+        (795.6, "b", "formation", "5-1-2-2"), (798.6, "b", "formation", "5-2-3")]
+
+
+def test_opponent_with_layouts_is_fluid():
+    det = lineup.detect(list(FSO.items()), kickoff=60.0)
+    b = det.teams["b"]
+    # One frame per layout, the defence one under a "Formação defensiva" banner.
+    assert b.fluid and sum(len(c.at) == 2 for c in b.cards) == 8
+
+
+def test_two_tabs_with_one_lineup_are_not_fluid():
+    # The same screen under both labels: one formation, every card in place.
+    att = FLUID[33.0]
+    dfc = [Box(b.x0, b.y0, b.x1, b.y1, "Defesa" if b.text == "Ataque" else b.text) for b in att]
+    det = lineup.detect([(33.0, att), (34.0, dfc)])
+    assert not det.teams["a"].fluid and all(c.at == {} for c in det.teams["a"].cards)
+
+
+def test_names_pair_across_layouts():
+    cards = [lineup.Card("", n, None, 0, 0, 0) for n in ("Ibrahima Konaté", "Pau Cubarsí", "Gerard Martín")]
+    others = [lineup.Card("", n, None, i, 0, 0) for i, n in enumerate(("Cubarsí", "Xonaté", "Ibrahi"))]
+    pairs = {c.name: o.name for c, o in lineup._pair_by_name(cards, others)}
+    assert pairs == {"Ibrahima Konaté": "Ibrahi", "Pau Cubarsí": "Cubarsí"}
+
+
 VIDEO = Path("data/raw/2026-12-05_22-40-50.mp4")
+FLUID_VIDEO = Path("data/raw/2026-12-07_23-17-14.mp4")
+
+
+@pytest.mark.skipif(not FLUID_VIDEO.exists(), reason="recording not present")
+def test_formation_cell_read_again(tmp_path, monkeypatch):
+    # The whole-frame OCR misses the defence layout's "4-3-3" at 35 s; the enlarged cell has it.
+    monkeypatch.setattr(lineup_video, "CACHE_DIR", tmp_path)
+    boxes = [b for b in FLUID[35.0] if (b.x0, b.y0, b.x1, b.y1) != lineup_video.FORMATION_BOX]
+    assert lineup.parse_screen(boxes, 35.0).formation is None
+    assert lineup_video.formation_cells(str(FLUID_VIDEO), [(35.0, boxes), (33.0, FLUID[33.0])]) == {35.0: "4-3-3"}
 
 
 @pytest.mark.skipif(not VIDEO.exists(), reason="recording not present")
 def test_candidates_find_the_menus():
-    times = lineup.candidates(str(VIDEO))
+    times = lineup_video.candidates(str(VIDEO))
     assert {30.0, 37.0, 52.0} <= set(times)
     assert len(times) < 200                  # gameplay is filtered out

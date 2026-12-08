@@ -151,7 +151,12 @@ func (s *Server) suggest(ctx context.Context, id string) (app.Sheet, error) {
 		t := app.TeamSheet{Players: []app.Player{}}
 		t.Style = cat.find("team_style", deref(l.Style))
 		t.Coach = deref(l.Coach)
-		t.Formation = firstOf(l.FormationDefence, l.Formation, l.FormationAttack)
+		t.Fluid = l.Fluid != nil && *l.Fluid
+		if t.Fluid {
+			t.Formation, t.DefFormation = firstOf(l.FormationAttack, l.Formation), deref(l.FormationDefence)
+		} else {
+			t.Formation = firstOf(l.FormationDefence, l.Formation, l.FormationAttack)
+		}
 		for _, c := range l.Players {
 			p := app.Player{Name: c.Name, Number: c.Number, Position: cat.find("position", c.Position),
 				Starter: true, Card: c.Card}

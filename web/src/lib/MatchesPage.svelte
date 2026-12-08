@@ -1,6 +1,6 @@
 <script lang="ts">
   // Every processed match, newest first and grouped by month, with a search and filters.
-  import type { MatchSummary } from './api';
+  import { setupFormation, type MatchSummary } from './api';
   import { pct } from './format';
   import {
     byMonth,
@@ -29,7 +29,11 @@
   const months = $derived([...new Set(matches.map((m) => monthKey(m.id)))]);
   const filtering = $derived(Object.entries(emptyFilters()).some(([k, v]) => filters[k as keyof typeof filters] !== v));
 
-  const OWN_FIRST = 'Em cima (azul) o seu time, embaixo o adversário. Formação e estilo: da ficha, senão das telas de escalação.';
+  const OWN_FIRST =
+    'Em cima (azul) o seu time, embaixo o adversário. Formação e estilo: da ficha, senão das telas de escalação. ' +
+    'Formação fluida: ofensiva/defensiva.';
+  const formationTitle = (m: MatchSummary) =>
+    m.setup.a.def_formation || m.setup.b.def_formation ? 'Formação (fluida: ofensiva/defensiva)' : 'Formação';
   const both = (mine: string, theirs: string) => `seu time ${mine || '?'}, adversário ${theirs || '?'}`;
 
   let search = $state<HTMLInputElement>();
@@ -110,6 +114,8 @@
         {@const poss = ownPossession(m)}
         {@const st = sheetState(m)}
         {@const shots = m.shots_on_target}
+        {@const fa = setupFormation(m.setup.a)}
+        {@const fb = setupFormation(m.setup.b)}
         <li>
           <a class="row" href="#/{encodeURIComponent(m.id)}">
             <span class="muted num">{when(m.id)}</span>
@@ -129,7 +135,7 @@
               <span class="res none" title="Placar não lido">–</span>
             {/if}
             <span class="muted ellipsis mid" title="{own(m)?.name} contra {rival(m)?.played_by}">contra {rival(m)?.played_by || '?'}</span>
-            {@render pair(m.setup.a.formation, m.setup.b.formation, `Formação: ${both(m.setup.a.formation, m.setup.b.formation)}`)}
+            {@render pair(fa, fb, `${formationTitle(m)}: ${both(fa, fb)}`)}
             {@render pair(m.setup.a.style, m.setup.b.style, `Estilo de jogo: ${both(m.setup.a.style, m.setup.b.style)}`)}
             {#if shots}
               {@render pair(String(shots.a), String(shots.b), `Chutes a gol: ${both(String(shots.a), String(shots.b))}`)}
@@ -196,7 +202,7 @@
   }
   .row {
     display: grid;
-    grid-template-columns: 140px minmax(120px, 160px) 22px minmax(80px, 1fr) 64px 150px 76px 90px 40px;
+    grid-template-columns: 140px minmax(120px, 160px) 22px minmax(80px, 1fr) 92px 150px 76px 90px 40px;
     gap: 12px;
     align-items: center;
     padding: 5px 8px;
@@ -306,7 +312,7 @@
   }
   @media (max-width: 1100px) {
     .row {
-      grid-template-columns: 140px minmax(120px, 160px) 22px 64px minmax(100px, 1fr) 76px 90px 40px;
+      grid-template-columns: 140px minmax(120px, 160px) 22px 92px minmax(100px, 1fr) 76px 90px 40px;
     }
     .mid {
       display: none;

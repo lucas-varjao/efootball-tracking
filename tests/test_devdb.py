@@ -35,6 +35,17 @@ def test_devdb_fills_every_table(tmp_path):
     assert len(cells) == HEAT_SHAPE[0] * HEAT_SHAPE[1]
 
 
+def test_devdb_fluid_teams_have_both_layouts(con):
+    fluid = con.execute("SELECT match_id, team FROM lineups WHERE fluid = 1").fetchall()
+    assert fluid and con.execute("SELECT count(*) FROM lineups WHERE fluid = 0").fetchone()[0]
+    for mid, team in fluid:
+        assert con.execute("SELECT layout, count(*) FROM lineup_layouts WHERE match_id = ? AND team = ? "
+                           "GROUP BY layout ORDER BY layout", (mid, team)).fetchall() == [
+            ("attack", 11), ("defence", 11)]
+    assert con.execute("SELECT count(*) FROM lineup_layouts l JOIN lineups USING (match_id, team) "
+                       "WHERE fluid = 0").fetchone()[0] == 0
+
+
 def test_devdb_same_seed_same_matches(tmp_path):
     rows = []
     for name in ("a.sqlite", "b.sqlite"):
