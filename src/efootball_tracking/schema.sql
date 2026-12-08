@@ -1,6 +1,8 @@
 -- Match reports, written by store.py (Python) and read by the Go dashboard.
 -- PRAGMA user_version = store.SCHEMA_VERSION. Changes are additive (CREATE ... IF NOT
 -- EXISTS), so an older file is upgraded in place; anything else needs a rebuild.
+-- Version 7 is the exception: extra time is half 3, and store.connect rebuilds the
+-- tables whose CHECK on half predates it (store.HALF_TABLES).
 
 CREATE TABLE IF NOT EXISTS matches (
     id            TEXT PRIMARY KEY,
@@ -8,7 +10,8 @@ CREATE TABLE IF NOT EXISTS matches (
     duration_s    REAL NOT NULL,       -- recording time covered by radar frames
     half2_start_s REAL,                -- NULL when no side switch was found
     heat_cell_m   REAL NOT NULL,       -- heatmap cell side; the grid covers 105 x 68 m
-    processed_at  TEXT NOT NULL        -- ISO 8601, UTC
+    processed_at  TEXT NOT NULL,       -- ISO 8601, UTC
+    extra_start_s REAL                 -- version 7: extra time's start, NULL without it
 ) STRICT;
 
 CREATE TABLE IF NOT EXISTS teams (
@@ -27,7 +30,7 @@ CREATE TABLE IF NOT EXISTS teams (
 CREATE TABLE IF NOT EXISTS phases (
     match_id    TEXT NOT NULL,
     team        TEXT NOT NULL,
-    half        INTEGER NOT NULL CHECK (half IN (0, 1, 2)),
+    half        INTEGER NOT NULL CHECK (half IN (0, 1, 2, 3)),
     phase       TEXT NOT NULL CHECK (phase IN ('all', 'in', 'out')),
     formation   TEXT NOT NULL,
     seconds     REAL NOT NULL,
@@ -72,7 +75,7 @@ CREATE TABLE IF NOT EXISTS windows (
 
 CREATE TABLE IF NOT EXISTS possession (
     match_id  TEXT NOT NULL REFERENCES matches (id) ON DELETE CASCADE,
-    half      INTEGER NOT NULL CHECK (half IN (0, 1, 2)),
+    half      INTEGER NOT NULL CHECK (half IN (0, 1, 2, 3)),
     a_s       REAL NOT NULL,
     b_s       REAL NOT NULL,
     unknown_s REAL NOT NULL,
@@ -183,7 +186,7 @@ CREATE TABLE IF NOT EXISTS sequences (
     match_id  TEXT NOT NULL REFERENCES matches (id) ON DELETE CASCADE,
     seq       INTEGER NOT NULL,          -- 0.. in time order
     team      TEXT NOT NULL CHECK (team IN ('a', 'b')),
-    half      INTEGER NOT NULL CHECK (half IN (1, 2)),
+    half      INTEGER NOT NULL CHECK (half IN (1, 2, 3)),
     t_start   REAL NOT NULL,
     t_end     REAL NOT NULL,
     start_how TEXT NOT NULL CHECK (start_how IN ('recovery', 'restart', 'unknown')),
@@ -204,7 +207,7 @@ CREATE TABLE IF NOT EXISTS events (
     match_id TEXT NOT NULL REFERENCES matches (id) ON DELETE CASCADE,
     idx      INTEGER NOT NULL,           -- 0.. in time order
     t_s      REAL NOT NULL,
-    half     INTEGER NOT NULL CHECK (half IN (1, 2)),
+    half     INTEGER NOT NULL CHECK (half IN (1, 2, 3)),
     seq      INTEGER,                    -- sequences.seq it belongs to
     team     TEXT NOT NULL CHECK (team IN ('a', 'b')),
     type     TEXT NOT NULL CHECK (type IN ('pass', 'pass_lost', 'loss', 'recovery',
@@ -223,7 +226,7 @@ CREATE TABLE IF NOT EXISTS events (
 CREATE TABLE IF NOT EXISTS team_metrics (
     match_id TEXT NOT NULL,
     team     TEXT NOT NULL,
-    half     INTEGER NOT NULL CHECK (half IN (0, 1, 2)),
+    half     INTEGER NOT NULL CHECK (half IN (0, 1, 2, 3)),
     phase    TEXT NOT NULL CHECK (phase IN ('all', 'in', 'out', 'trans_in', 'trans_out')),
     metric   TEXT NOT NULL,
     value    REAL NOT NULL,
@@ -238,7 +241,7 @@ CREATE TABLE IF NOT EXISTS team_metrics (
 CREATE TABLE IF NOT EXISTS frames (
     match_id   TEXT NOT NULL REFERENCES matches (id) ON DELETE CASCADE,
     t_s        REAL NOT NULL,
-    half       INTEGER NOT NULL CHECK (half IN (1, 2)),
+    half       INTEGER NOT NULL CHECK (half IN (1, 2, 3)),
     possession TEXT NOT NULL CHECK (possession IN ('a', 'b', '')),
     dead       INTEGER NOT NULL CHECK (dead IN (0, 1)),
     ball_x     REAL,

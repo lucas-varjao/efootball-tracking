@@ -32,6 +32,10 @@ POSSESSION = ("posse de bola", "possession")
 SCORE_CELL = (20, 110)      # px (1080p) from the table's middle to each score cell's inner and outer edge
 SCORE_ROW = (100, 10)       # px above the moment line: the score row's top and bottom
 CACHE_DIR = Path("data/stats")
+# Reads of one screen sit this close; extra time's halves (15 game minutes) are
+# at least ~100 s of recording apart.
+SAME_SCREEN_S = 60.0
+CACHE_VERSION = 2
 
 
 @dataclass
@@ -198,28 +202,60 @@ def score_cells(reader: "Reader", img: np.ndarray, boxes: list[Box]) -> tuple[in
     return goals[0], goals[1]
 
 
+def pick(screens: list[Screen]) -> list[Screen]:
+    """One screen per moment, the most complete read of it (both score digits
+    read first, then the most stats, then the earliest). A match with extra
+    time shows each screen twice: "Fim de jogo" after 90 minutes and after 120,
+    "Intervalo" at half-time and between extra time's halves. The match's
+    half-time is the "Intervalo" before the first "Fim de jogo", its full time
+    the last "Fim de jogo" (its reads within SAME_SCREEN_S)."""
+    full = [s for s in screens if s.moment == "full"]
+    last_full = max((s.t for s in full), default=None)
+    first_full = min((s.t for s in full), default=np.inf)
+    out = []
+    for group in ([s for s in screens if s.moment == "half" and s.t < first_full],
+                  [s for s in full if last_full is not None and s.t >= last_full - SAME_SCREEN_S]):
+        if group:
+            out.append(max(group, key=lambda s: (s.home_goals is not None and s.away_goals is not None,
+                                                 len(s.stats), -s.t)))
+    return sorted(out, key=lambda s: s.t)
+
+
+def normal_time_end(screens: list[Screen]) -> float | None:
+    """Time of the first "Fim de jogo" read when another screen comes after it
+    (the match went to extra time), else None."""
+    first_full = min((s.t for s in screens if s.moment == "full"), default=None)
+    if first_full is not None and any(s.t > first_full + SAME_SCREEN_S for s in screens):
+        return first_full
+    return None
+
+
 def find(video: str) -> list[Screen]:
-    """Every stats screen in the recording, one per moment (the most complete read)."""
+    """Every read of a stats screen in the recording, in time order."""
     reader = Reader()
-    best: dict[str, Screen] = {}
+    screens = []
     for t in candidates(video):
         img = _frame(video, t)
         boxes = reader.boxes(img)
         screen = parse(boxes, t)
         if screen is not None and (screen.home_goals is None or screen.away_goals is None):
             screen.home_goals, screen.away_goals = score_cells(reader, img, boxes)
-        if screen is not None and len(screen.stats) > len(best.get(screen.moment, Screen("", 0, None, None)).stats):
-            best[screen.moment] = screen
-    return sorted(best.values(), key=lambda s: s.t)
+        if screen is not None:
+            screens.append(screen)
+    return screens
 
 
 def for_video(video: str, refresh: bool = False) -> list[Screen]:
-    """Cached in data/stats/<id>.json."""
+    """Every read (`find`; `pick` gives one per moment), cached in
+    data/stats/<id>.json. A cache from before extra time was handled (a bare
+    list, one read per moment already picked) is read again."""
     path = CACHE_DIR / f"{Path(video).stem}.json"
-    if path.exists() and not refresh:
-        return [Screen(**{**s, "stats": [tuple(x) for x in s["stats"]]})
-                for s in json.loads(path.read_text())]
-    screens = find(video)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps([asdict(s) for s in screens], ensure_ascii=False, indent=1))
+    cached = json.loads(path.read_text()) if path.exists() and not refresh else None
+    if isinstance(cached, dict) and cached.get("version") == CACHE_VERSION:
+        screens = [Screen(**{**s, "stats": [tuple(x) for x in s["stats"]]}) for s in cached["screens"]]
+    else:
+        screens = find(video)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({"version": CACHE_VERSION, "screens": [asdict(s) for s in screens]},
+                                   ensure_ascii=False, indent=1))
     return screens

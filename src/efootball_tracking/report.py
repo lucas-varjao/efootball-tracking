@@ -2,7 +2,8 @@
 formations, block metrics, heatmaps, ball events and extra team metrics, as
 tables ready for store.py.
 
-Halves are 1 and 2, with 0 meaning the whole match. Phases are "all", "in"
+Halves are 1 and 2, 3 for extra time (both its halves), with 0 meaning the
+whole match. Phases are "all", "in"
 (the team has the ball) and "out" (the other team has it); frames whose
 possession is unknown only count in "all". Dead-ball frames (from a stoppage
 to the restart, states.py) count in no aggregate. Positions are normalized:
@@ -20,6 +21,7 @@ from .radar import TEAMS
 SAMPLE_HZ = 10          # analysis rate; tracks are at the video rate
 WINDOW_S = 5.0          # time series resolution
 PHASES = ("all", "in", "out")
+HALVES = (0, 1, 2, 3)   # 0 = whole match, 3 = extra time
 ROLE_MAX_DT_S = 0.5     # an event takes the roles of the nearest analysed frame this close
 
 
@@ -27,6 +29,7 @@ ROLE_MAX_DT_S = 0.5     # an event takes the roles of the nearest analysed frame
 class Report:
     fps: float
     half2_start_s: float | None
+    extra_start_s: float | None  # recording time extra time starts; None without it
     phases: pd.DataFrame        # team, half, phase, label, seconds, metrics...
     roles: pd.DataFrame         # team, half, phase, role, line, x, y
     windows: pd.DataFrame       # team, t_start, half, possession, metrics...
@@ -38,6 +41,12 @@ class Report:
     team_metrics: pd.DataFrame  # team, half, phase, metric, value
     quality: dict[str, float] = field(default_factory=dict)
 
+    def half_at(self, t: float) -> int:
+        """Half of a recording time: 3 from extra time's start, 2 from the second half's."""
+        if self.extra_start_s is not None and t >= self.extra_start_s:
+            return 3
+        return 2 if self.half2_start_s is not None and t >= self.half2_start_s else 1
+
 
 def _team_frames(players: pd.DataFrame, team: str, frames: np.ndarray) -> np.ndarray:
     d = players[(players["team"] == team) & players["frame"].isin(frames)]
@@ -46,7 +55,7 @@ def _team_frames(players: pd.DataFrame, team: str, frames: np.ndarray) -> np.nda
 
 
 def _subsets(half: np.ndarray, phase: np.ndarray):
-    for h in (0, 1, 2):
+    for h in HALVES:
         for ph in PHASES:
             m = (half == h if h else np.ones(len(half), bool)) & (phase == ph if ph != "all" else True)
             if m.any():
@@ -86,8 +95,10 @@ def _roles_of(ev: pd.DataFrame, frames: np.ndarray, seg: np.ndarray, numbers: di
     return ev
 
 
-def build(tr: track.Tracks, fps: float) -> Report:
-    hv = phases.halves(phases.side_scores(tr.players))
+def build(tr: track.Tracks, fps: float, extra_from_s: float | None = None) -> Report:
+    """`extra_from_s`: recording time after the end of normal time when the
+    match went to extra time (match_cli.extra_from), else None."""
+    hv = phases.halves(phases.side_scores(tr.players), None if extra_from_s is None else extra_from_s * fps)
     poss_df = phases.possession(tr.players, tr.ball, fps, tr.ring)
     st = states.classify(tr.players, tr.ball, poss_df, fps).set_index("frame")
     poss = poss_df.set_index("frame")
@@ -175,7 +186,7 @@ def build(tr: track.Tracks, fps: float) -> Report:
 
     known = owner != ""
     rows_poss = []
-    for h in (0, 1, 2):
+    for h in HALVES:
         m = (half == h if h else np.ones(len(half), bool)) & live
         if m.any():
             rows_poss.append({"half": h, **{f"{tm}_s": (m & (owner == tm)).sum() / SAMPLE_HZ for tm in TEAMS},
@@ -185,14 +196,15 @@ def build(tr: track.Tracks, fps: float) -> Report:
         "t_s": t, "half": half, "possession": owner, "dead": dead,
         "ball_x": ball_a[:, 0], "ball_y": ball_a[:, 1],
         "players": _pack(np.concatenate([in_a_frame[TEAMS[0]], in_a_frame[TEAMS[1]]], axis=1))})
-    h2 = hv[hv["half"] == 2]
+    start = {h: float(hv.loc[hv["half"] == h, "first"].min() / fps) if (hv["half"] == h).any() else None
+             for h in (2, 3)}
     quality = {**tr.quality,
                "analysed_s": len(frames) / SAMPLE_HZ,
                "dead_share": float(dead.mean()) if len(dead) else 0.0,
                "possession_known_share": float(known[live].mean()) if live.any() else 0.0,
                "possession_control_share": float((poss["control"] != "").mean())}
     tm = pd.concat(rows_tm, ignore_index=True)
-    return Report(fps, float(h2["first"].min() / fps) if len(h2) else None,
+    return Report(fps, start[2], start[3],
                   pd.DataFrame(rows_ph), pd.DataFrame(rows_roles),
                   pd.concat(rows_win, ignore_index=True), pd.DataFrame(rows_poss),
                   pd.DataFrame(rows_heat), frames_df, ev, seqs,

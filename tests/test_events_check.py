@@ -7,7 +7,7 @@ from efootball_tracking import events_check, store
 
 def _db(tmp_path: Path):
     con = store.connect(tmp_path / "efb.sqlite")
-    con.execute("INSERT INTO matches VALUES ('m', 60, 5400, 2700, 3, '2026-12-06T00:00:00Z')")
+    con.execute("INSERT INTO matches VALUES ('m', 60, 5400, 2700, 3, '2026-12-06T00:00:00Z', NULL)")
     # Team "a" plays away: the game's right-hand column.
     con.executemany("INSERT INTO teams (match_id, team, side, code, name, radar_colour, played_by) "
                     "VALUES ('m', ?, ?, ?, ?, '#fff', '')",

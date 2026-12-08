@@ -15,7 +15,7 @@ import (
 )
 
 // SchemaVersion is the PRAGMA user_version this code reads (store.SCHEMA_VERSION in Python).
-const SchemaVersion = 6
+const SchemaVersion = 7
 
 // ErrNotFound is returned for an unknown match id.
 var ErrNotFound = errors.New("match not found")
@@ -70,7 +70,8 @@ type MatchSummary struct {
 	// "game" (full-time screen), "hud" (last HUD read: no full-time screen, as when the
 	// opponent quits; the official score of a forfeit can differ) or "" (no score).
 	ScoreSource string  `json:"score_source"`
-	Result      *string `json:"result"` // "win", "draw" or "loss" for team "a" (Lucas's); nil without a score
+	ExtraTime   bool    `json:"extra_time"` // the match went to extra time
+	Result      *string `json:"result"`     // "win", "draw" or "loss" for team "a" (Lucas's); nil without a score
 	// By team ("a", "b"): formation and team style from the lineup screens.
 	Setup map[string]TeamSetup `json:"setup"`
 	// By team: shots on target from the full-time stats screen; nil without it.
@@ -122,6 +123,7 @@ type Match struct {
 	FPS         float64  `json:"fps"`
 	DurationS   float64  `json:"duration_s"`
 	Half2StartS *float64 `json:"half2_start_s"`
+	ExtraStartS *float64 `json:"extra_start_s"` // extra time's start; nil without it
 	HeatCellM   float64  `json:"heat_cell_m"`
 	ProcessedAt string   `json:"processed_at"`
 }
@@ -226,7 +228,7 @@ func (s *Store) Matches(ctx context.Context) ([]MatchSummary, error) {
 	defer tx.Rollback()
 	// One row per team: a match comes as consecutive rows, its teams in order.
 	// k: the last HUD read of each match (SQLite takes the bare columns from the max row).
-	rows, err := tx.QueryContext(ctx, `SELECT m.id, m.duration_s, m.processed_at,
+	rows, err := tx.QueryContext(ctx, `SELECT m.id, m.duration_s, m.processed_at, m.extra_start_s IS NOT NULL,
 		coalesce(p.a_s, 0), coalesce(p.b_s, 0), g.home_goals, g.away_goals,
 		k.game_s, k.home_goals, k.away_goals,
 		t.team, t.side, t.code, t.name, t.radar_colour, t.played_by, t.lineup_defence, t.lineup_attack
@@ -247,7 +249,7 @@ func (s *Store) Matches(ctx context.Context) ([]MatchSummary, error) {
 		var t Team
 		var hudGameS *float64
 		var hudHome, hudAway *int
-		if err := rows.Scan(&m.ID, &m.DurationS, &m.ProcessedAt, &m.PossessionA, &m.PossessionB,
+		if err := rows.Scan(&m.ID, &m.DurationS, &m.ProcessedAt, &m.ExtraTime, &m.PossessionA, &m.PossessionB,
 			&m.HomeGoals, &m.AwayGoals, &hudGameS, &hudHome, &hudAway,
 			&t.Team, &t.Side, &t.Code, &t.Name, &t.RadarColour, &t.PlayedBy,
 			&t.LineupDefence, &t.LineupAttack); err != nil {
@@ -291,8 +293,9 @@ func (s *Store) Report(ctx context.Context, id string) (*Report, error) {
 	defer tx.Rollback()
 	r := &Report{Quality: map[string]float64{}}
 	m := &r.Match
-	err = tx.QueryRowContext(ctx, `SELECT id, fps, duration_s, half2_start_s, heat_cell_m, processed_at
-		FROM matches WHERE id = ?`, id).Scan(&m.ID, &m.FPS, &m.DurationS, &m.Half2StartS, &m.HeatCellM, &m.ProcessedAt)
+	err = tx.QueryRowContext(ctx, `SELECT id, fps, duration_s, half2_start_s, heat_cell_m, processed_at, extra_start_s
+		FROM matches WHERE id = ?`, id).Scan(&m.ID, &m.FPS, &m.DurationS, &m.Half2StartS, &m.HeatCellM, &m.ProcessedAt,
+		&m.ExtraStartS)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}

@@ -111,7 +111,7 @@ type sheetReply struct {
 // m2: Cubarsí's card 2 again, its name read differently, and another
 // Cubarsí card (4) under the same name as card 2 in m1.
 var secondMatch = []string{
-	`INSERT INTO matches VALUES ('m2', 60, 900, 450, 5, '2026-12-06T20:00:00Z')`,
+	`INSERT INTO matches VALUES ('m2', 60, 900, 450, 5, '2026-12-06T20:00:00Z', NULL)`,
 	`INSERT INTO teams VALUES ('m2', 'a', 'home', 'BAR', 'Barcelona', 'cyan', 'Lucas', NULL, NULL)`,
 	`INSERT INTO teams VALUES ('m2', 'b', 'away', 'MUN', 'Manchester United', 'white', 'CPU', NULL, NULL)`,
 	`INSERT INTO lineups VALUES ('m2', 'a', NULL, NULL, NULL, 'defence', '4-3-3', NULL, NULL, 0)`,

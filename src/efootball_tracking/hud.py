@@ -10,7 +10,8 @@ Contract (used by match_cli/report; do not change the signatures):
 - `read(video, refresh)`: one `Read` per keyframe where the scoreboard was
   read at all, in time order.
 - `clean(reads)`: only consistent reads: the clock never runs back inside a
-  half (it restarts at 45:00 for the second half), scores never drop, an
+  period (it restarts at 45:00 for the second half, at 90:00 and 105:00 in
+  extra time), scores never drop, an
   isolated read that disagrees with its neighbours is dropped. Every kept read
   has game_s, home and away set.
 - `goals(reads)`: one `Goal` per score change of the cleaned reads.
@@ -60,6 +61,8 @@ ROW_TOL = 20            # px: tokens this close in y to the clock are on the sco
 MIN_CONF = 0.6
 MIN_TEXT_H, MAX_TEXT_H = 26, 60     # px: the scoreboard's text is ~38 px high, banners' smaller or much bigger
 HALF_S = 45 * 60.0      # the second half restarts at 45:00
+# Where the clock starts each period: halves, then extra time's two halves.
+PERIOD_STARTS_S = (0.0, HALF_S, 90 * 60.0, 105 * 60.0)
 MIN_YELLOW_PX = 2500                 # the clock box alone has ~5000 of them in the strip; replays, menus ~500
 CELLS_W = (60, 130)                  # px: width of both cells together (~100)
 SCORE_REACH = 170      # px: the score starts at most this far left of the away code (really ~110-140)
@@ -314,8 +317,9 @@ def _clock_rate(reads: list[Read]) -> float:
 
 def _clock_chain(reads: list[Read]) -> list[Read]:
     """The largest set of reads whose clock is consistent: non-decreasing, never
-    faster than the recording's own clock speed allows, with one restart at 45:00
-    (second half). A misread digit breaks consistency with its neighbours, so
+    faster than the recording's own clock speed allows, restarting at the start
+    of each later period (45:00, and 90:00 and 105:00 in extra time) after
+    stoppage time. A misread digit breaks consistency with its neighbours, so
     it falls out of the largest set."""
     n = len(reads)
     if n == 0:
@@ -323,22 +327,26 @@ def _clock_chain(reads: list[Read]) -> list[Read]:
     t = np.array([r.t for r in reads])
     g = np.array([r.game_s for r in reads])
     bound = _clock_rate(reads) * RATE_SLACK
-    best = np.ones((n, 2), int)            # chain length ending at i, in half 0 / half 1
-    prev = np.full((n, 2, 2), -1, int)     # (j, half of j)
-    best[:, 1] = 0                         # a half-1 chain needs the restart
+    periods = len(PERIOD_STARTS_S)
+    best = np.zeros((n, periods), int)     # chain length ending at i, in period p
+    best[:, 0] = 1                         # a later period's chain needs its restart
+    prev = np.full((n, periods, 2), -1, int)   # (j, period of j)
     for i in range(1, n):
         dt = t[i] - t[:i]
         dg = g[i] - g[:i]
         ok = (dg >= 0) & (dg <= bound * dt + TIME_SLACK_S)
-        # Restart: the clock was past 45:00 and is back at 45:00 (or a little after).
-        restart = (dg < 0) & (g[:i] >= HALF_S) & (g[i] >= HALF_S - 2) & (g[i] <= HALF_S + bound * dt + TIME_SLACK_S)
-        for h, mask, src in ((0, ok, 0), (1, ok, 1), (1, restart, 0)):
+        steps = [(p, ok, p) for p in range(periods)]
+        # Restart: the clock was past the period's start and is back at it (or a little after).
+        for p, start in enumerate(PERIOD_STARTS_S[1:], 1):
+            restart = (dg < 0) & (g[:i] >= start) & (g[i] >= start - 2) & (g[i] <= start + bound * dt + TIME_SLACK_S)
+            steps.append((p, restart, p - 1))
+        for p, mask, src in steps:
             cand = np.where(mask, best[:i, src], 0)
             j = int(cand.argmax())
-            if cand[j] > 0 and cand[j] + 1 > best[i, h]:
-                best[i, h] = cand[j] + 1
-                prev[i, h] = (j, src)
-    i, h = max(((i, h) for i in range(n) for h in (0, 1)), key=lambda k: (best[k], k[0]))
+            if cand[j] > 0 and cand[j] + 1 > best[i, p]:
+                best[i, p] = cand[j] + 1
+                prev[i, p] = (j, src)
+    i, h = max(((i, p) for i in range(n) for p in range(periods)), key=lambda k: (best[k], k[0]))
     chain = []
     while i >= 0:
         chain.append(reads[i])
@@ -408,6 +416,17 @@ def clean(reads: list[Read]) -> list[Read]:
         elif before is None and after is not None and (after.home, after.away) == (0, 0):
             out.append(Read(r.t, r.game_s, 0, 0))
     return out
+
+
+def normal_time_end(reads: list[Read]) -> float | None:
+    """Recording time of the last cleaned read of normal time when the clock
+    restarts at 90:00 later (extra time), else None."""
+    et = PERIOD_STARTS_S[2]
+    for a, b in pairwise(reads):
+        if a.game_s is not None and b.game_s is not None and b.game_s < a.game_s and \
+                et - 2 <= b.game_s < PERIOD_STARTS_S[3]:
+            return a.t
+    return None
 
 
 def goals(reads: list[Read]) -> list[Goal]:

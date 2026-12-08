@@ -13,7 +13,7 @@ Contract (used by report; do not change the signatures):
     lines: outfield lines back to front as indices into own[:, 1:] (the output
     of `formation.lines`).
 - `aggregate(values, half, phase, since_change_s)` -> DataFrame with columns
-  half (0 = match, 1, 2), phase, metric, value: the mean (or share) of every
+  half (0 = match, 1, 2, 3 = extra time), phase, metric, value: the mean (or share) of every
   metric over the frames of each half and of each phase listed for it in
   METRICS. phase per frame is "in", "out" or "" (unknown); a frame is also
   "trans_in"/"trans_out" when since_change_s < states.TRANSITION_S. Dead-ball
@@ -150,7 +150,7 @@ def aggregate(values: dict[str, np.ndarray], half: np.ndarray, phase: np.ndarray
     masks = {"all": np.ones(len(phase), bool), "in": phase == "in", "out": phase == "out",
              "trans_in": (phase == "in") & recent, "trans_out": (phase == "out") & recent}
     rows = []
-    for h in (0, 1, 2):
+    for h in (0, 1, 2, 3):
         in_half = half == h if h else np.ones(len(half), bool)
         for ph in _PHASES:
             m = in_half & masks[ph]

@@ -22,11 +22,45 @@ from .recordings import Recording
 from .report import Report
 
 DB = Path("data/efb.sqlite")
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 
 SCHEMA = (Path(__file__).parent / "schema.sql").read_text()
 # Columns schema.sql has that a file from before their version lacks: (table, column, declaration).
-ADDED_COLUMNS = [("lineups", "fluid", "INTEGER CHECK (fluid IN (0, 1))")]
+ADDED_COLUMNS = [("lineups", "fluid", "INTEGER CHECK (fluid IN (0, 1))"),
+                 ("matches", "extra_start_s", "REAL")]
+# Tables whose CHECK on half lacked extra time (3) before version 7.
+HALF_TABLES = ("phases", "possession", "sequences", "events", "team_metrics", "frames")
+
+
+def _rebuild_changed(con: sqlite3.Connection, tables: Sequence[str]) -> None:
+    """Rebuild the `tables` whose definition differs from schema.sql's, keeping
+    their rows: SQLite cannot alter a CHECK, so each is created anew, filled,
+    dropped and renamed, with foreign keys off (the rows stay as they were)."""
+    mem = sqlite3.connect(":memory:")
+    mem.executescript(SCHEMA)
+    want = dict(mem.execute("SELECT name, sql FROM sqlite_master WHERE type = 'table'").fetchall())
+    mem.close()
+    have = dict(con.execute("SELECT name, sql FROM sqlite_master WHERE type = 'table'").fetchall())
+    stale = [t for t in tables if have.get(t) != want[t]]
+    if not stale:
+        return
+    con.execute("PRAGMA foreign_keys = OFF")
+    con.execute("BEGIN IMMEDIATE")
+    try:
+        for t in stale:
+            con.execute(want[t].replace(f"CREATE TABLE {t} (", f"CREATE TABLE {t}_new (", 1))
+            con.execute(f"INSERT INTO {t}_new SELECT * FROM {t}")
+            con.execute(f"DROP TABLE {t}")
+            con.execute(f"ALTER TABLE {t}_new RENAME TO {t}")
+        if broken := con.execute("PRAGMA foreign_key_check").fetchall():
+            raise RuntimeError(f"foreign keys broken by the rebuild: {broken[:5]}")
+        con.execute("COMMIT")
+    except BaseException:
+        con.execute("ROLLBACK")
+        raise
+    finally:
+        con.execute("PRAGMA foreign_keys = ON")
+
 
 def connect(path: Path = DB) -> sqlite3.Connection:
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -44,6 +78,8 @@ def connect(path: Path = DB) -> sqlite3.Connection:
     for table, column, decl in ADDED_COLUMNS:
         if column not in {r[1] for r in con.execute(f"PRAGMA table_info({table})")}:
             con.execute(f"ALTER TABLE {table} ADD COLUMN {column} {decl}")
+    if version < 7:
+        _rebuild_changed(con, HALF_TABLES)
     con.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
     return con
 
@@ -58,9 +94,10 @@ def save(con: sqlite3.Connection, rec: Recording, rep: Report, duration_s: float
     con.execute("BEGIN IMMEDIATE")
     try:
         con.execute("DELETE FROM matches WHERE id = ?", (rec.id,))
-        con.execute("INSERT INTO matches VALUES (?, ?, ?, ?, ?, ?)",
+        con.execute("INSERT INTO matches (id, fps, duration_s, half2_start_s, heat_cell_m, processed_at, "
+                    "extra_start_s) VALUES (?, ?, ?, ?, ?, ?, ?)",
                     (rec.id, rep.fps, duration_s, rep.half2_start_s, HEAT_CELL,
-                     datetime.now(UTC).isoformat(timespec="seconds").replace("+00:00", "Z")))
+                     datetime.now(UTC).isoformat(timespec="seconds").replace("+00:00", "Z"), rep.extra_start_s))
         con.executemany("INSERT INTO teams VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", [
             (rec.id, k, tm.side, tm.code, tm.name, tm.radar_colour, tm.played_by,
              tm.lineup_defence, tm.lineup_attack) for k, tm in rec.teams.items()])

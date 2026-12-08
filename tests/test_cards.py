@@ -94,7 +94,7 @@ def test_check_reports_merges_and_splits():
     con.executescript(store.SCHEMA)
     con.execute("INSERT INTO cards (id, name) VALUES (1, 'x'), (2, 'y')")
     for mid, card in (("m1", 1), ("m2", 2), ("m3", 1)):
-        con.execute("INSERT INTO matches VALUES (?, 60, 900, 450, 5, '')", (mid,))
+        con.execute("INSERT INTO matches VALUES (?, 60, 900, 450, 5, '', NULL)", (mid,))
         con.execute("INSERT INTO teams VALUES (?, 'a', 'home', 'A', 'A', '', '', NULL, NULL)", (mid,))
         con.execute("INSERT INTO lineups (match_id, team, layout) VALUES (?, 'a', '')", (mid,))
         con.execute("INSERT INTO lineup_players VALUES (?, 'a', 1, 'CA', 'P', NULL, NULL, 0.5, 0.5, NULL, NULL)", (mid,))

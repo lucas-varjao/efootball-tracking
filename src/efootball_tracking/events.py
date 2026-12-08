@@ -33,7 +33,7 @@ Contract (used by report/store; do not change the signatures):
 - `detect(players, ball, poss, dead, ctx, fps)` -> (events, sequences)
   - `players`, `ball`: `track.Tracks` (radar coordinates); `poss`: output of
     `phases.possession`; `dead`: output of `states.classify`; `ctx`: one row per
-    frame of `ball` with `frame`, `half` (1/2) and `a_left` (bool: team "a"
+    frame of `ball` with `frame`, `half` (1/2, 3 = extra time) and `a_left` (bool: team "a"
     defends the left goal).
   - events columns: frame, t, half, seq (int), team, type, slot (int, the
     player's slot in `players` at that frame; -1 when unknown), to_slot (int,
@@ -44,7 +44,7 @@ Contract (used by report/store; do not change the signatures):
     t_end, start_how, end_how, start_x, start_y, end_x, end_y, max_x, passes
     (values as in the `sequences` table of schema.sql).
 - `team_metrics(events, sequences, ctx)` -> DataFrame with columns team, half
-  (0 = match, 1, 2), phase ("all"), metric, value: one row per team, half and
+  (0 = match, 1, 2, 3), phase ("all"), metric, value: one row per team, half and
   name in METRICS (NaN when undefined, e.g. accuracy without passes).
 """
 

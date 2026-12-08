@@ -2,8 +2,9 @@
 against the game's own stats screens, per team and half.
 
 The half-time screen covers half 1 and the full-time screen the match, so half 2
-is their difference (when both screens were read). Possession compares the
-radar's open-play share with the game's percentages.
+is their difference (when both screens were read): with extra time, the second
+half and extra time together. Possession compares the radar's open-play share
+with the game's percentages.
 """
 
 import argparse
@@ -21,7 +22,7 @@ HALVES = {1: "1º tempo", 2: "2º tempo", 0: "jogo"}
 
 @dataclass
 class Row:
-    half: int            # 1, 2, or 0 for the match
+    half: int            # 1, 2 (with extra time, if any), or 0 for the match
     team: str            # "a" or "b"
     stat: str            # "passes", "passes certos", "posse de bola"
     game: float
@@ -55,8 +56,8 @@ def compare(con: sqlite3.Connection, match_id: str) -> list[Row]:
     counts: dict[tuple[int, str, str], int] = {}
     for half, team, typ, n in con.execute(
             "SELECT half, team, type, count(*) FROM events WHERE match_id = ? GROUP BY 1, 2, 3", (match_id,)):
-        counts[(half, team, typ)] = n
-        counts[(0, team, typ)] = counts.get((0, team, typ), 0) + n
+        for h in (min(half, 2), 0):           # extra time (3) counts with half 2, as the screens do
+            counts[(h, team, typ)] = counts.get((h, team, typ), 0) + n
     poss = {h: (a, b) for h, a, b in con.execute(
         "SELECT half, a_s, b_s FROM possession WHERE match_id = ?", (match_id,))}
     rows = []
@@ -77,13 +78,15 @@ def run(args: argparse.Namespace) -> None:
     with closing(sqlite3.connect(f"file:{Path(args.db)}?mode=ro", uri=True)) as con:
         codes = dict(con.execute("SELECT team, code FROM teams WHERE match_id = ?", (args.id,)).fetchall())
         rows = compare(con, args.id)
+        extra = con.execute("SELECT 1 FROM events WHERE match_id = ? AND half = 3", (args.id,)).fetchone()
+    halves = {**HALVES, 2: "2º+prorr."} if extra else HALVES
     if not rows:
         print(f"{args.id}: no stats screen with passes or possession to compare")
         return
-    print(f"{'':9} {'time':10} {'estatística':15} {'jogo':>6} {'radar':>6} {'erro':>8}")
+    print(f"{'':10} {'time':10} {'estatística':15} {'jogo':>6} {'radar':>6} {'erro':>8}")
     for r in rows:
         err = r.error_pct
         unit = " pp" if r.stat in POSSESSION else " %"
         err_s = "—" if err is None else f"{err:+.1f}{unit}"
-        print(f"{HALVES[r.half]:9} {codes.get(r.team, r.team):10} {r.stat:15} {r.game:6.0f} {r.detected:6.0f} "
+        print(f"{halves[r.half]:10} {codes.get(r.team, r.team):10} {r.stat:15} {r.game:6.0f} {r.detected:6.0f} "
               f"{err_s:>8}")

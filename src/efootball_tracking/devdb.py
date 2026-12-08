@@ -64,7 +64,7 @@ def _match(con: sqlite3.Connection, rnd: random.Random, when: datetime, frames: 
     a_side = rnd.choice(["home", "away"])
     sides = {"a": a_side, "b": "away" if a_side == "home" else "home"}
     forms = {t: rnd.choice(FORMATIONS) for t in "ab"}
-    con.execute("INSERT INTO matches VALUES (?, 60, ?, ?, ?, ?)",
+    con.execute("INSERT INTO matches VALUES (?, 60, ?, ?, ?, ?, NULL)",
                 (mid, duration, half2, HEAT_CELL, (when + timedelta(minutes=20)).isoformat() + "Z"))
     con.executemany("INSERT INTO teams VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", [
         (mid, "a", sides["a"], ac, an, "cyan", "Lucas", forms["a"], rnd.choice(FORMATIONS)),
