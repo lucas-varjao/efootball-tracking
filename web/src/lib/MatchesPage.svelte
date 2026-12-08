@@ -32,6 +32,8 @@
   const OWN_FIRST =
     'Em cima (azul) o seu time, embaixo o adversário. Formação e estilo: da ficha, senão das telas de escalação. ' +
     'Formação fluida: ofensiva/defensiva.';
+  const formationTitle = (m: MatchSummary) =>
+    m.setup.a.def_formation || m.setup.b.def_formation ? 'Formação (fluida: ofensiva/defensiva)' : 'Formação';
   const both = (mine: string, theirs: string) => `seu time ${mine || '?'}, adversário ${theirs || '?'}`;
 
   let search = $state<HTMLInputElement>();
@@ -133,7 +135,7 @@
               <span class="res none" title="Placar não lido">–</span>
             {/if}
             <span class="muted ellipsis mid" title="{own(m)?.name} contra {rival(m)?.played_by}">contra {rival(m)?.played_by || '?'}</span>
-            {@render pair(fa, fb, `Formação${fa.includes('/') || fb.includes('/') ? ' (fluida: ofensiva/defensiva)' : ''}: ${both(fa, fb)}`)}
+            {@render pair(fa, fb, `${formationTitle(m)}: ${both(fa, fb)}`)}
             {@render pair(m.setup.a.style, m.setup.b.style, `Estilo de jogo: ${both(m.setup.a.style, m.setup.b.style)}`)}
             {#if shots}
               {@render pair(String(shots.a), String(shots.b), `Chutes a gol: ${both(String(shots.a), String(shots.b))}`)}

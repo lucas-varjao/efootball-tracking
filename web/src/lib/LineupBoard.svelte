@@ -28,11 +28,15 @@
   // A fluid formation's layouts with cards placed on them, and the one on the pitch.
   let layouts = $derived(fluid ? LAYOUTS.filter((l) => lineup.players.some((p) => p.at[l])) : []);
   let chosen = $state<Layout | null>(null);
-  let view = $derived(
-    chosen && layouts.includes(chosen) ? chosen : layouts.includes(lineup.layout as Layout) ? lineup.layout : (layouts[0] ?? lineup.layout),
+  let view: Layout | '' = $derived(
+    chosen && layouts.includes(chosen)
+      ? chosen
+      : layouts.find((l) => l === lineup.layout) ?? layouts[0] ?? lineup.layout,
   );
-  const place = (p: LineupCard) => (view ? p.at[view as Layout] : undefined) ?? p;
-  const unplaced = (p: LineupCard) => layouts.length > 0 && !p.at[view as Layout];
+  const placed = (p: LineupCard) => (view ? p.at[view] : undefined);
+  const place = (p: LineupCard) => placed(p) ?? p;
+  const unplaced = (p: LineupCard) => layouts.length > 0 && !placed(p);
+  const formationOf = (l: Layout) => (l === 'attack' ? lineup.formation_attack : lineup.formation_defence);
 </script>
 
 <div class="board">
@@ -57,7 +61,7 @@
         {#each layouts as l (l)}
           <button type="button" aria-pressed={view === l} onclick={() => (chosen = l)}>
             {l === 'attack' ? 'Ofensiva' : 'Defensiva'}
-            {#if lineup[`formation_${l}`]}<span class="num">{lineup[`formation_${l}`]}</span>{/if}
+            {#if formationOf(l)}<span class="num">{formationOf(l)}</span>{/if}
           </button>
         {/each}
       </div>
