@@ -348,20 +348,6 @@
   },
   {
    "kind": "player_style",
-   "key": "anchor_man",
-   "name": "Primeiro volante",
-   "group": "attack",
-   "positions": [
-    "dmf"
-   ],
-   "description": "Volante recuado que protege a defesa.",
-   "active": true,
-   "sort": 7,
-   "abbr": "",
-   "target": ""
-  },
-  {
-   "kind": "player_style",
    "key": "extra_frontman",
    "name": "Atacante surpresa",
    "group": "attack",
@@ -370,7 +356,7 @@
    ],
    "description": "Jogador de defesa que gosta de avançar e surpreender a retaguarda adversária quando tem oportunidade.",
    "active": true,
-   "sort": 8,
+   "sort": 7,
    "abbr": "",
    "target": ""
   },
@@ -385,7 +371,7 @@
    ],
    "description": "Um lateral com mentalidade ofensiva que avança para o ataque quanto tiver a chance.",
    "active": true,
-   "sort": 9,
+   "sort": 8,
    "abbr": "",
    "target": ""
   },
@@ -400,7 +386,7 @@
    ],
    "description": "Um lateral que prefere ficar recuado e cumprir com os deveres defensivos.",
    "active": true,
-   "sort": 10,
+   "sort": 9,
    "abbr": "",
    "target": ""
   },
@@ -415,7 +401,7 @@
    ],
    "description": "Um atacante que tem disposição para voltar para receber a bola e ajudar a criar chances.",
    "active": true,
-   "sort": 11,
+   "sort": 10,
    "abbr": "",
    "target": ""
   },
@@ -434,7 +420,7 @@
    ],
    "description": "Um jogador que tira vantagem de qualquer abertura na defesa para armar ataques e passes para chutes a gol.",
    "active": true,
-   "sort": 12,
+   "sort": 11,
    "abbr": "",
    "target": ""
   },
@@ -448,7 +434,7 @@
    ],
    "description": "Com um posicionamento mais recuado, participa da construção de ataques.",
    "active": true,
-   "sort": 13,
+   "sort": 12,
    "abbr": "",
    "target": ""
   },
@@ -465,7 +451,7 @@
    ],
    "description": "Um jogador que tende a cortar para dentro a partir das laterais para receber passes.",
    "active": true,
-   "sort": 14,
+   "sort": 13,
    "abbr": "",
    "target": ""
   },
@@ -482,7 +468,7 @@
    ],
    "description": "Um jogador que fica perto da lateral esperando uma chance para cruzar a bola.",
    "active": true,
-   "sort": 15,
+   "sort": 14,
    "abbr": "",
    "target": ""
   },
@@ -497,7 +483,7 @@
    ],
    "description": "Um jogador que fica em posições mais recuadas, pronto para armar ataques.",
    "active": true,
-   "sort": 16,
+   "sort": 15,
    "abbr": "",
    "target": ""
   },
@@ -512,7 +498,7 @@
    ],
    "description": "Um lateral ofensivo que gosta de chegar no ataque pelo meio.",
    "active": true,
-   "sort": 17,
+   "sort": 16,
    "abbr": "",
    "target": ""
   },
@@ -526,7 +512,7 @@
    ],
    "description": "Um jogador que se posiciona no ataque como pivô e protege a bola com seu porte físico.",
    "active": true,
-   "sort": 18,
+   "sort": 17,
    "abbr": "",
    "target": ""
   },
@@ -540,7 +526,7 @@
    ],
    "description": "Sem descrição no eFHUB.",
    "active": true,
-   "sort": 19,
+   "sort": 18,
    "abbr": "",
    "target": ""
   },
@@ -554,7 +540,7 @@
    ],
    "description": "Sem descrição no eFHUB.",
    "active": true,
-   "sort": 20,
+   "sort": 19,
    "abbr": "",
    "target": ""
   },
@@ -570,6 +556,20 @@
     "dmf"
    ],
    "description": "Um jogador que cobre cada pedaço do campo durante todos os 90 minutos.",
+   "active": true,
+   "sort": 20,
+   "abbr": "",
+   "target": ""
+  },
+  {
+   "kind": "player_style",
+   "key": "anchor_man",
+   "name": "Primeiro volante",
+   "group": "both",
+   "positions": [
+    "dmf"
+   ],
+   "description": "Volante recuado que protege a defesa.",
    "active": true,
    "sort": 21,
    "abbr": "",

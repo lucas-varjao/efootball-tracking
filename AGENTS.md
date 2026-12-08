@@ -140,7 +140,9 @@ See `README.md` (Portuguese) for the approach and roadmap.
     empty; after that the app is the source (Konami adds styles: Lucas adds
     them in `#/catalogo`). A new seed never reaches an existing database: an
     untouched catalogue (compare it with the old seed first) is refreshed by
-    deleting its rows with the dashboard stopped.
+    deleting its rows with the dashboard stopped. A seed fix that must reach
+    existing databases goes in a migration that changes the item only while
+    it still has the old value (`006_anchor_man_both.sql`).
   - The seed is built by `tools/catalog/mkseed.py`. Names read on the game's
     own screens win; then eFHUB (`tools/catalog/efhub.json`, written by
     `tools/catalog/efhub.py`: the pt-BR names, descriptions and fitting
