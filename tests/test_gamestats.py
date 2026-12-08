@@ -82,6 +82,44 @@ def test_score_read_again_cell_by_cell():
     assert gs.score_cells(gs.Reader(), img, boxes(MISSED_ONE)) == (0, 1)
 
 
+# Half-time screen of 2026-12-08_00-19-47 (564.2 s), possession 59% x 41%: RapidOCR read
+# the "59%" as "%6S" on the whole frame. The crop at (640, 270) is the possession row.
+POSSESSION_CROP = (640, 270)
+GARBLED_59 = [
+    (859, 182, 905, 233, '0'), (1016, 181, 1059, 233, '1'), (901, 250, 1018, 284, 'Intervalo'),
+    (682, 288, 757, 328, '%6S'), (874, 291, 1044, 325, 'Posse de bola'), (1165, 285, 1235, 329, '41%'),
+    (703, 332, 736, 368, '2'), (913, 331, 1008, 369, 'Chutes'), (1184, 334, 1213, 367, '3'),
+]
+
+
+def test_possession_misread_is_dropped():
+    s = gs.parse(boxes(GARBLED_59))
+    assert s.value(gs.POSSESSION) is None
+    assert s.stats == [("Chutes", 2, 3)]
+    # A pair that does not add up to 100 is a misread too (the game's always do).
+    wrong = [(*r[:4], '39%') if r[4] == '%6S' else r for r in GARBLED_59]
+    assert gs.parse(boxes(wrong)).value(gs.POSSESSION) is None
+    right = [(*r[:4], '59%') if r[4] == '%6S' else r for r in GARBLED_59]
+    assert gs.parse(boxes(right)).value(gs.POSSESSION) == (59, 41)
+
+
+def _possession_frame(crop):
+    img = np.zeros((1080, 1920, 3), np.uint8)
+    x, y = POSSESSION_CROP
+    img[y:y + crop.shape[0], x:x + crop.shape[1]] = crop
+    return img
+
+
+def test_possession_read_again_cell_by_cell():
+    crop = cv2.imread(str(FIXTURES / "stats-half-possession-59-41.png"))
+    reader = gs.Reader()
+    assert gs.possession_cells(reader, _possession_frame(crop), boxes(GARBLED_59)) == (59, 41)
+    # One side unreadable: nothing, rather than 100 minus the other side.
+    blank = crop.copy()
+    blank[:, :160] = blank[35, 5]       # the panel's navy over the "59%"
+    assert gs.possession_cells(reader, _possession_frame(blank), boxes(GARBLED_59)) is None
+
+
 VIDEO = Path("data/raw/2026-12-05_15-50-45.mp4")
 
 

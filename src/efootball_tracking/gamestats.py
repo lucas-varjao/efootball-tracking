@@ -31,11 +31,13 @@ MOMENTS = {"intervalo": "half", "half time": "half", "fim de jogo": "full", "ful
 POSSESSION = ("posse de bola", "possession")
 SCORE_CELL = (20, 110)      # px (1080p) from the table's middle to each score cell's inner and outer edge
 SCORE_ROW = (100, 10)       # px above the moment line: the score row's top and bottom
+POSSESSION_CELL = (160, 320)    # px from the table's middle to each possession value's inner and outer edge
+POSSESSION_ROW = 30         # px above and below the "Posse de bola" label's centre
 CACHE_DIR = Path("data/stats")
 # Reads of one screen sit this close; extra time's halves (15 game minutes) are
 # at least ~100 s of recording apart.
 SAME_SCREEN_S = 60.0
-CACHE_VERSION = 2
+CACHE_VERSION = 3           # 3: possession read again from its cells
 
 
 @dataclass
@@ -100,8 +102,10 @@ def parse(boxes: list[Box], t: float = 0.0) -> Screen | None:
         if left and right:
             h = max(left, key=lambda bv: bv[0].cx)[1]       # the ones nearest the label
             a = min(right, key=lambda bv: bv[0].cx)[1]
-            stats.append((label.text.strip(), h, a))
             last = label.cy
+            # The game's two possession shares always add up to 100: any other pair is a misread.
+            if _norm(label.text) not in POSSESSION or h + a == 100:
+                stats.append((label.text.strip(), h, a))
     # Score: the two numbers on the row of team names above the moment line.
     marker = next(b for b in boxes if any(k in _norm(b.text) for k in MOMENTS))
     above = [(b, v) for b, v in numbers
@@ -187,19 +191,40 @@ class Reader:
                     float(b[:, 1].max()), str(txt)) for b, txt in zip(r.boxes, r.txts, strict=True)]
 
 
-def score_cells(reader: "Reader", img: np.ndarray, boxes: list[Box]) -> tuple[int | None, int | None]:
-    """The score read again cell by cell, enlarged: on the whole frame OCR can miss a
-    lone digit. `boxes` are the frame's, from a stats screen (see `parse`)."""
-    mid = next(b for b in boxes if _norm(b.text) in POSSESSION).cx
-    marker = next(b for b in boxes if any(k in _norm(b.text) for k in MOMENTS))
-    y0, y1 = max(int(marker.cy - SCORE_ROW[0]), 0), int(marker.cy - SCORE_ROW[1])
-    goals = []
-    for x0, x1 in ((mid - SCORE_CELL[1], mid - SCORE_CELL[0]), (mid + SCORE_CELL[0], mid + SCORE_CELL[1])):
+def _cells(reader: "Reader", img: np.ndarray, mid: float, edges: tuple[int, int], y0: float, y1: float,
+           ) -> list[list[float]]:
+    """The numbers OCR reads on the cell left and right of the table's middle, each
+    enlarged on its own: on the whole frame OCR can miss or garble a short value."""
+    y0, y1 = max(int(y0), 0), int(y1)
+    out = []
+    for x0, x1 in ((mid - edges[1], mid - edges[0]), (mid + edges[0], mid + edges[1])):
         cell = cv2.resize(img[y0:y1, int(x0):int(x1)], None, fx=2, fy=2, interpolation=cv2.INTER_CUBIC)
         cell = cv2.copyMakeBorder(cell, 20, 20, 20, 20, cv2.BORDER_REPLICATE)
-        values = [v for b in reader.boxes(cell) if (v := _number(b.text)) is not None and v < 30]
+        out.append([v for b in reader.boxes(cell) if (v := _number(b.text)) is not None])
+    return out
+
+
+def score_cells(reader: "Reader", img: np.ndarray, boxes: list[Box]) -> tuple[int | None, int | None]:
+    """The score read again cell by cell (`_cells`). `boxes` are the frame's, from a
+    stats screen (see `parse`)."""
+    mid = next(b for b in boxes if _norm(b.text) in POSSESSION).cx
+    marker = next(b for b in boxes if any(k in _norm(b.text) for k in MOMENTS))
+    goals = []
+    for values in _cells(reader, img, mid, SCORE_CELL, marker.cy - SCORE_ROW[0], marker.cy - SCORE_ROW[1]):
+        values = [v for v in values if v < 30]
         goals.append(int(values[0]) if len(values) == 1 else None)
     return goals[0], goals[1]
+
+
+def possession_cells(reader: "Reader", img: np.ndarray, boxes: list[Box]) -> tuple[float, float] | None:
+    """Possession read again cell by cell (`_cells`; whole-frame OCR read a "59%" as
+    "%6S"), None unless each cell gives one value and the two add up to 100."""
+    title = next(b for b in boxes if _norm(b.text) in POSSESSION)
+    home, away = _cells(reader, img, title.cx, POSSESSION_CELL,
+                        title.cy - POSSESSION_ROW, title.cy + POSSESSION_ROW)
+    if len(home) == len(away) == 1 and home[0] + away[0] == 100:
+        return home[0], away[0]
+    return None
 
 
 def pick(screens: list[Screen]) -> list[Screen]:
@@ -238,10 +263,14 @@ def find(video: str) -> list[Screen]:
         img = _frame(video, t)
         boxes = reader.boxes(img)
         screen = parse(boxes, t)
-        if screen is not None and (screen.home_goals is None or screen.away_goals is None):
+        if screen is None:
+            continue
+        if screen.home_goals is None or screen.away_goals is None:
             screen.home_goals, screen.away_goals = score_cells(reader, img, boxes)
-        if screen is not None:
-            screens.append(screen)
+        if screen.value(POSSESSION) is None and (poss := possession_cells(reader, img, boxes)):
+            title = next(b for b in boxes if _norm(b.text) in POSSESSION)
+            screen.stats.insert(0, (title.text.strip(), *poss))
+        screens.append(screen)
     return screens
 
 
