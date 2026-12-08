@@ -68,7 +68,8 @@
     return { view: sub === 'ficha' ? 'sheet' : 'report', id };
   }
   let route = $state(parseHash());
-  let half = $state<Half>(0);
+  // The half picked in the filters; a match without it (extra time) shows the whole match.
+  let pickedHalf = $state<Half>(0);
   let phase = $state<Phase>('all');
   let focus = $state<{ team: TeamKey; role: number | null }>({ team: 'a', role: null });
   let metric = $state<MetricKey | 'possession'>('line_height');
@@ -78,13 +79,8 @@
   function choose(list: MatchSummary[]): string {
     return list.some((m) => m.id === route.id) ? route.id : (list[0]?.id ?? '');
   }
-  // Another match: extra time (half 3) may not exist there.
-  function leave() {
-    correcting = false;
-    if (half === 3) half = 0;
-  }
   function go(id: string, view: View) {
-    if (id !== route.id) leave();
+    if (id !== route.id) correcting = false;
     route = { id, view };
     location.hash = `#/${encodeURIComponent(id)}${view === 'sheet' ? '/ficha' : ''}`;
   }
@@ -108,7 +104,7 @@
 <svelte:window
   onhashchange={() => {
     const next = parseHash();
-    if (next.id !== route.id) leave();
+    if (next.id !== route.id) correcting = false;
     route = next;
   }}
 />
@@ -154,6 +150,7 @@
           <p class="muted">Carregando relatório…</p>
         {:then rep}
           {@const teamName = (k: TeamKey) => rep.teams.find((t) => t.team === k)!}
+          {@const half = halvesOf(rep.match).includes(pickedHalf) ? pickedHalf : 0}
           {#if job && (job.notes.length || job.state === 'queued' || job.state === 'running')}
             <section class="card notes">
               {#if job.state === 'queued' || job.state === 'running'}
@@ -224,7 +221,7 @@
           <div class="filters">
             <div class="seg" role="group" aria-label="Tempo">
               {#each halvesOf(rep.match) as h (h)}
-                <button aria-pressed={half === h} onclick={() => (half = h)}>{HALF_LABEL[h]}</button>
+                <button aria-pressed={half === h} onclick={() => (pickedHalf = h)}>{HALF_LABEL[h]}</button>
               {/each}
             </div>
             <div class="seg" role="group" aria-label="Fase">

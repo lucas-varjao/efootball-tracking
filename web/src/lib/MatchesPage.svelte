@@ -6,6 +6,7 @@
     byMonth,
     emptyFilters,
     filters,
+    EXTRA_TIME_NOTE,
     HUD_SCORE_NOTE,
     monthKey,
     monthLabel,
@@ -129,7 +130,7 @@
                 <span class="hud muted" title={HUD_SCORE_NOTE}>HUD</span>
               {/if}
               {#if m.extra_time}
-                <span class="hud muted" title="Placar depois da prorrogação">prorr.</span>
+                <span class="hud muted" title={EXTRA_TIME_NOTE}>prorr.</span>
               {/if}
             </span>
             {#if m.result}
@@ -205,7 +206,7 @@
   }
   .row {
     display: grid;
-    grid-template-columns: 140px minmax(120px, 160px) 22px minmax(80px, 1fr) 92px 150px 76px 90px 40px;
+    grid-template-columns: 140px minmax(120px, 190px) 22px minmax(80px, 1fr) 92px 150px 76px 90px 40px;
     gap: 12px;
     align-items: center;
     padding: 5px 8px;
@@ -315,7 +316,7 @@
   }
   @media (max-width: 1100px) {
     .row {
-      grid-template-columns: 140px minmax(120px, 160px) 22px 92px minmax(100px, 1fr) 76px 90px 40px;
+      grid-template-columns: 140px minmax(120px, 190px) 22px 92px minmax(100px, 1fr) 76px 90px 40px;
     }
     .mid {
       display: none;

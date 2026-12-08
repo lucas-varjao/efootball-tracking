@@ -9,7 +9,7 @@ const mix = (a: Pt, b: Pt, f: number): Pt => [a[0] + (b[0] - a[0]) * f, a[1] + (
 
 export interface Shown {
   t_s: number;
-  half: 1 | 2;
+  half: Frame['half'];
   possession: Frame['possession'];
   dead: boolean;
   ball: Pt | null;

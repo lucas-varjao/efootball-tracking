@@ -4,6 +4,8 @@ export type TeamKey = 'a' | 'b';
 export type Phase = 'all' | 'in' | 'out';
 /** 0 = whole match, 3 = extra time (both its halves). */
 export type Half = 0 | 1 | 2 | 3;
+/** A period of play: the halves and extra time (never 0, the whole match). */
+export type Period = Exclude<Half, 0>;
 
 export interface Team {
   team: TeamKey;
@@ -152,7 +154,7 @@ export interface TeamMetric {
 export interface Sequence {
   seq: number;
   team: TeamKey;
-  half: 1 | 2;
+  half: Period;
   t_start: number;
   t_end: number;
   start_how: 'recovery' | 'restart' | 'unknown';
@@ -171,7 +173,7 @@ export type EventType = 'pass' | 'pass_lost' | 'loss' | 'recovery' | 'final_thir
 export interface MatchEvent {
   idx: number;
   t_s: number;
-  half: 1 | 2;
+  half: Period;
   seq: number | null;
   team: TeamKey;
   type: EventType;
@@ -186,7 +188,7 @@ export interface MatchEvent {
 /** Tracks at 10 Hz in team "a"'s frame ("a" attacks toward x = 105 in both halves). */
 export interface Frame {
   t_s: number;
-  half: 1 | 2;
+  half: Period;
   possession: TeamKey | '';
   dead: boolean;
   ball: [number, number] | null;

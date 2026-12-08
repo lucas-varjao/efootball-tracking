@@ -13,9 +13,10 @@ export const halvesOf = (match: { extra_start_s: number | null }): Half[] =>
 /** Where the second half and extra time start on a recording timeline. */
 export const periodMarks = (match: { half2_start_s: number | null; extra_start_s: number | null }) =>
   [
-    { t: match.half2_start_s, label: '2º tempo' },
-    { t: match.extra_start_s, label: 'Prorrogação' },
+    { t: match.half2_start_s, label: HALF_LABEL[2] },
+    { t: match.extra_start_s, label: HALF_LABEL[3] },
   ].filter((m): m is { t: number; label: string } => m.t !== null);
+
 export const PHASE_LABEL: Record<Phase, string> = {
   all: 'Tudo',
   in: 'Com a bola',
