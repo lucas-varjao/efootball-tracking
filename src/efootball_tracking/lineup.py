@@ -32,8 +32,6 @@ import re
 from collections import Counter, defaultdict
 from dataclasses import asdict, dataclass, field
 
-import numpy as np
-
 from .gamestats import Box, _norm
 
 POSITIONS = {"GO", "ZC", "LE", "LD", "VOL", "MLG", "MLE", "MLD", "MAT", "PTE", "PTD", "SA", "CA"}
@@ -53,6 +51,12 @@ NAME_DY = 62                            # card centre above the top of its name 
 MIN_LABELS = 8                          # position labels that make a lineup without a formation read
 RATING = (40, 130)
 SAME_LAYOUT_PX = 20                     # two layouts with every card this close are one
+# Team styles as the game names them: the team_style names of the dashboard's catalogue
+# seed (internal/app/catalog_seed.json; tests/test_lineup.py keeps the two equal). A
+# style Konami adds goes in both, else its reads are dropped.
+TEAM_STYLES = ("Posse de bola", "Contra-ataque rápido", "Contra-ataque", "Por fora", "Passe longo", "Sobreposição")
+STYLE_RIGHT = (1480, 1540)              # the style label is right-aligned: its right edge, px
+MIN_STYLE_TAIL = 8                      # characters of a read cut short to name a style by its end
 
 
 @dataclass
@@ -143,6 +147,18 @@ def formation_label(text: str) -> str | None:
     return None
 
 
+def team_style(text: str) -> str | None:
+    """The team style (TEAM_STYLES) a read names, None for anything else. Cards over
+    the label's left part cut reads short from the left (".tra-ataque"): a read of at
+    least MIN_STYLE_TAIL characters names the one style whose name ends with it."""
+    read = _norm(text).lstrip(".-… ")
+    names = {_norm(s): s for s in TEAM_STYLES}
+    if read in names:
+        return names[read]
+    tails = [s for n, s in names.items() if len(read) >= MIN_STYLE_TAIL and n.endswith(read)]
+    return tails[0] if len(tails) == 1 else None
+
+
 def parse_screen(boxes: list[Box], t: float = 0.0) -> Screen | None:
     """A lineup screen with the full pitch in view, None otherwise."""
     if not _has(boxes, "forca coletiva"):
@@ -158,8 +174,9 @@ def parse_screen(boxes: list[Box], t: float = 0.0) -> Screen | None:
                       and (f := formation_label(b.text))), None)
     if formation is None and len(labels) < MIN_LABELS:
         return None                     # the pitch is shifted (instructions detail) or covered
-    style = next((b.text.strip() for b in pitch if b.cy > 850 and b.x1 > 1300
-                  and not FORMATION_RE.fullmatch(b.text.strip())), None)
+    # A back three's right-hand name plate sits on the style's row, left of it.
+    style = next((s for b in pitch if b.cy > 850 and STYLE_RIGHT[0] < b.x1 < STYLE_RIGHT[1]
+                  and (s := team_style(b.text))), None)
     tab = next((SLOTS[_norm(b.text)] for b in boxes if 1350 < b.x0 < 1530 and b.y1 < 120
                 and _norm(b.text) in SLOTS), "")     # the same words name the layout
     coach = None
@@ -441,45 +458,6 @@ def detect(frames: list[tuple[float, list[Box]]], kickoff: float | None = None) 
     changes += [c for c in _changes("a", start, slot_reads)
                 if not (c.what.startswith("target:") and c.value in {s.player for s in assigned})]
     return Detected(teams, assigned, starters, sorted(changes, key=lambda c: c.t))
-
-
-def pitch_xy(c: Card, layout: str | None = None) -> tuple[float, float]:
-    """Card centre on the lineup pitch: x 0..1 left to right, y 0 own goal line .. 1 opponent's.
-    With `layout`, its place on that layout (Card.at) instead."""
-    x, y = c.at[layout] if layout else (c.x, c.y)
-    x0, y0, x1, y1 = PITCH
-    return (x - x0) / (x1 - x0), (y1 - y) / (y1 - y0)
-
-
-LAYOUT_PHASE = {"defence": "out", "attack": "in", "": "all"}
-
-
-def match_roles(cards: list[Card], roles: dict[int, tuple[float, float]]) -> dict[int, int]:
-    """Card index -> report role (1 = goalkeeper), by shape.
-
-    `roles` are the team's mean role positions (normalized: attacking toward
-    x = 105, y = 0 on the team's left). The lineup screen draws the team
-    attacking up, so its left touchline is the team's left. Both shapes are
-    centred and scaled per axis, then matched by least squares; the "GO" card
-    (or the deepest) is the goalkeeper.
-    """
-    from scipy.optimize import linear_sum_assignment
-
-    if len(cards) < 8 or 1 not in roles:
-        return {}
-    gk = next((i for i, c in enumerate(cards) if c.position == "GO"),
-              min(range(len(cards)), key=lambda i: pitch_xy(cards[i])[1]))
-    ci = [i for i in range(len(cards)) if i != gk]
-    ri = [r for r in sorted(roles) if r != 1]
-    a = np.array([[pitch_xy(cards[i])[1] * 105, pitch_xy(cards[i])[0] * 68] for i in ci])
-    b = np.array([roles[r] for r in ri])
-
-    def std(m):
-        return (m - m.mean(axis=0)) / np.where(m.std(axis=0) > 0, m.std(axis=0), 1)
-
-    cost = ((std(a)[:, None, :] - std(b)[None, :, :]) ** 2).sum(axis=2)
-    rows, cols = linear_sum_assignment(cost)
-    return {gk: 1, **{ci[r]: ri[c] for r, c in zip(rows, cols, strict=True)}}
 
 
 def to_json(det: Detected) -> str:

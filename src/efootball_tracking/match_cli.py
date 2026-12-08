@@ -19,6 +19,7 @@ from . import (
     gamestats,
     hud,
     lineup,
+    lineup_roles,
     lineup_video,
     meta,
     radar,
@@ -294,8 +295,8 @@ def _lineups(rec: recordings.Recording, rep: report.Report, screens: list[gamest
             t.coach = t.coach or coaches[0 if tm.side == "home" else 1]
     for k, t in det.teams.items():
         r = rep.roles[(rep.roles["team"] == k) & (rep.roles["half"] == 0)
-                      & (rep.roles["phase"] == lineup.LAYOUT_PHASE[t.tab])]
-        for i, role in lineup.match_roles(t.cards, {int(x.role): (x.x, x.y) for x in r.itertuples()}).items():
+                      & (rep.roles["phase"] == lineup_roles.LAYOUT_PHASE[t.tab])]
+        for i, role in lineup_roles.match_roles(t.cards, {int(x.role): (x.x, x.y) for x in r.itertuples()}).items():
             t.cards[i].role = role
     return seen
 
