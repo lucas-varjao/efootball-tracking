@@ -123,17 +123,27 @@ def _match(con: sqlite3.Connection, rnd: random.Random, when: datetime, frames: 
         "analysis_s": rnd.uniform(5, 10), "possession_error_half": error,
         "possession_error_full": error / 2}.items()])
 
+    fluid_rnd = random.Random(mid)      # its own draws: the rest of the data stays as before
     for team in "ab":
-        con.execute("INSERT INTO lineups VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?)", (
+        # Fluid formation: mostly the own team; its cards are on the defence layout.
+        fluid = fluid_rnd.random() < (0.8 if team == "a" else 0.3)
+        attack = fluid_rnd.choice(FORMATIONS)
+        con.execute("""INSERT INTO lineups (match_id, team, coach, style, layout, formation,
+                       formation_attack, formation_defence, fluid) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""", (
             mid, team, f"Técnico {rnd.choice(NAMES)}", rnd.choice(STYLES),
-            "defence" if team == "a" else "", forms[team], forms[team] if team == "a" else None,
-            forms[team] if team == "a" else None))
+            "defence" if fluid else "", forms[team], attack if fluid else None,
+            forms[team] if fluid else None, int(fluid)))
         players = []
         for i, (line, x, y) in enumerate(shape(forms[team], "all")):
             players.append((mid, team, i + 1, "GO" if line == 0 else rnd.choice(["ZC", "VOL", "MAT", "CA"]),
                             f"{rnd.choice(NAMES)} {i + 1}", i + 1, rnd.randint(70, 95),
                             y / PITCH_M[1], x / PITCH_M[0], i + 1, None))
         con.executemany("INSERT INTO lineup_players VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", players)
+        if fluid:
+            con.executemany("INSERT INTO lineup_layouts VALUES (?, ?, ?, ?, ?, ?)", [
+                (mid, team, i + 1, layout, y / PITCH_M[1], x / PITCH_M[0])
+                for layout, f, phase in (("defence", forms[team], "all"), ("attack", attack, "in"))
+                for i, (_, x, y) in enumerate(shape(f, phase))])
         for p in players:       # one card per made-up name, so names repeat their card across matches
             row = con.execute("SELECT id FROM cards WHERE name = ?", (p[4],)).fetchone()
             card = row[0] if row else con.execute(

@@ -39,15 +39,16 @@ func (s *Server) matches(w http.ResponseWriter, r *http.Request) {
 			styleName[it.Key] = it.Name
 		}
 	}
-	typed := func(setup store.TeamSetup, style, formation string) store.TeamSetup {
-		if style != "" {
-			setup.Style = styleName[style]
+	// A saved sheet's typed formation replaces the read ones, fluid or not.
+	typed := func(setup store.TeamSetup, t app.SetupTyped) store.TeamSetup {
+		if t.Style != "" {
+			setup.Style = styleName[t.Style]
 			if setup.Style == "" {
-				setup.Style = style // no longer in the catalogue
+				setup.Style = t.Style // no longer in the catalogue
 			}
 		}
-		if formation != "" {
-			setup.Formation = formation
+		if t.Formation != "" {
+			setup.Formation, setup.DefFormation = t.Formation, t.DefFormation
 		}
 		return setup
 	}
@@ -60,8 +61,8 @@ func (s *Server) matches(w http.ResponseWriter, r *http.Request) {
 		}
 		out[i].Sheet = &sum.Status
 		setup := out[i].Setup
-		setup["a"] = typed(setup["a"], sum.OwnStyle, sum.OwnFormation)
-		setup["b"] = typed(setup["b"], sum.OppStyle, sum.OppFormation)
+		setup["a"] = typed(setup["a"], sum.Own)
+		setup["b"] = typed(setup["b"], sum.Opp)
 	}
 	reply(w, r, out, nil)
 }

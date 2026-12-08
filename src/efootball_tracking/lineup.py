@@ -443,10 +443,12 @@ def detect(frames: list[tuple[float, list[Box]]], kickoff: float | None = None) 
     return Detected(teams, assigned, starters, sorted(changes, key=lambda c: c.t))
 
 
-def pitch_xy(c: Card) -> tuple[float, float]:
-    """Card centre on the lineup pitch: x 0..1 left to right, y 0 own goal line .. 1 opponent's."""
+def pitch_xy(c: Card, layout: str | None = None) -> tuple[float, float]:
+    """Card centre on the lineup pitch: x 0..1 left to right, y 0 own goal line .. 1 opponent's.
+    With `layout`, its place on that layout (Card.at) instead."""
+    x, y = c.at[layout] if layout else (c.x, c.y)
     x0, y0, x1, y1 = PITCH
-    return (c.x - x0) / (x1 - x0), (y1 - c.y) / (y1 - y0)
+    return (x - x0) / (x1 - x0), (y1 - y) / (y1 - y0)
 
 
 LAYOUT_PHASE = {"defence": "out", "attack": "in", "": "all"}

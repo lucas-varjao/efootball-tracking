@@ -11,21 +11,24 @@ const ShotsOnTargetStat = "Chutes a gol"
 
 // TeamSetup is how a team lined up, as the lineup screens showed it.
 type TeamSetup struct {
-	Formation string `json:"formation"` // "" when not read
-	Style     string `json:"style"`     // team playing style as the game names it ("Posse de bola"); "" when not read
+	Formation    string `json:"formation"`     // with a fluid formation the attacking one; "" when not read
+	DefFormation string `json:"def_formation"` // a fluid formation's defensive one; "" otherwise or not read
+	Style        string `json:"style"`         // team playing style as the game names it ("Posse de bola"); "" when not read
 }
 
 // setups reads each team's formation and team style from the lineup screens; a
 // formation not read there falls back to the hand-written one of the teams table.
-// The defence layout wins, as in the match sheet's suggestion.
+// Without a fluid formation the defence layout wins, as in the match sheet's suggestion.
 func setups(ctx context.Context, tx *sql.Tx, out []MatchSummary) error {
 	found := map[string]TeamSetup{} // match id + "/" + team
 	err := each(ctx, tx, `SELECT match_id || '/' || team, coalesce(style, ''),
-		coalesce(nullif(formation_defence, ''), nullif(formation, ''), formation_attack, '')
+		CASE WHEN fluid THEN coalesce(nullif(formation_attack, ''), formation, '')
+		     ELSE coalesce(nullif(formation_defence, ''), nullif(formation, ''), formation_attack, '') END,
+		CASE WHEN fluid THEN coalesce(formation_defence, '') ELSE '' END
 		FROM lineups`, []any{}, func(rows *sql.Rows) error {
 		var key string
 		var t TeamSetup
-		if err := rows.Scan(&key, &t.Style, &t.Formation); err != nil {
+		if err := rows.Scan(&key, &t.Style, &t.Formation, &t.DefFormation); err != nil {
 			return err
 		}
 		found[key] = t

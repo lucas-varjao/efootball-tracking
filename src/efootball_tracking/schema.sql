@@ -117,8 +117,9 @@ CREATE TABLE IF NOT EXISTS lineups (
     style             TEXT,              -- team playing style ("Posse de bola")
     layout            TEXT NOT NULL CHECK (layout IN ('attack', 'defence', '')),  -- of the cards
     formation         TEXT,              -- of that layout
-    formation_attack  TEXT,              -- labelled layouts, when seen (own team only)
+    formation_attack  TEXT,              -- labelled layouts (fluid formation), when seen
     formation_defence TEXT,
+    fluid             INTEGER CHECK (fluid IN (0, 1)),  -- version 6; NULL in older rows
     PRIMARY KEY (match_id, team),
     FOREIGN KEY (match_id, team) REFERENCES teams (match_id, team) ON DELETE CASCADE
 ) STRICT;
@@ -270,5 +271,19 @@ CREATE TABLE IF NOT EXISTS lineup_cards (
     card_id  INTEGER NOT NULL REFERENCES cards (id),
     distance REAL,                       -- % of the art differing from the card; NULL when new here
     PRIMARY KEY (match_id, team, idx),
+    FOREIGN KEY (match_id, team, idx) REFERENCES lineup_players (match_id, team, idx) ON DELETE CASCADE
+) STRICT;
+
+-- Version 6: fluid formation (lineup.py). A team with it lines up differently
+-- with and without the ball; lineups.fluid says so (added to older files by
+-- store.connect) and this table places each card on both layouts' pitches.
+CREATE TABLE IF NOT EXISTS lineup_layouts (
+    match_id TEXT NOT NULL,
+    team     TEXT NOT NULL,
+    idx      INTEGER NOT NULL,
+    layout   TEXT NOT NULL CHECK (layout IN ('attack', 'defence')),
+    x        REAL NOT NULL,              -- as lineup_players.x / y, on that layout
+    y        REAL NOT NULL,
+    PRIMARY KEY (match_id, team, idx, layout),
     FOREIGN KEY (match_id, team, idx) REFERENCES lineup_players (match_id, team, idx) ON DELETE CASCADE
 ) STRICT;

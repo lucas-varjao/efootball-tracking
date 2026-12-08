@@ -30,10 +30,23 @@ type Styles struct {
 }
 
 type TeamSheet struct {
-	Style     string   `json:"style"`     // team_style key
-	Formation string   `json:"formation"` // e.g. "4-2-1-3"
-	Coach     string   `json:"coach"`
-	Players   []Player `json:"players"` // ordered (idx); never null in JSON
+	Style string `json:"style"` // team_style key
+	// Fluid: the team lines up differently with and without the ball. Formation is
+	// then the attacking formation and DefFormation the defensive one; without it
+	// Formation is the only one and DefFormation is "".
+	Fluid        bool     `json:"fluid"`
+	Formation    string   `json:"formation"` // e.g. "4-2-1-3"
+	DefFormation string   `json:"def_formation"`
+	Coach        string   `json:"coach"`
+	Players      []Player `json:"players"` // ordered (idx); never null in JSON
+}
+
+// defFormation is what is stored as the defensive formation: none without a fluid formation.
+func (t TeamSheet) defFormation() string {
+	if !t.Fluid {
+		return ""
+	}
+	return t.DefFormation
 }
 
 type Instruction struct {
@@ -94,13 +107,17 @@ func (a *App) PutSheet(ctx context.Context, s Sheet) error {
 	}
 	defer tx.Rollback()
 	_, err = tx.ExecContext(ctx, `
-INSERT INTO sheets (match_id, own_style, own_formation, own_coach, opp_style, opp_formation, opp_coach, notes, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO sheets (match_id, own_style, own_fluid, own_formation, own_def_formation, own_coach,
+                    opp_style, opp_fluid, opp_formation, opp_def_formation, opp_coach, notes, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (match_id) DO UPDATE SET
-    own_style = excluded.own_style, own_formation = excluded.own_formation, own_coach = excluded.own_coach,
-    opp_style = excluded.opp_style, opp_formation = excluded.opp_formation, opp_coach = excluded.opp_coach,
+    own_style = excluded.own_style, own_fluid = excluded.own_fluid, own_formation = excluded.own_formation,
+    own_def_formation = excluded.own_def_formation, own_coach = excluded.own_coach,
+    opp_style = excluded.opp_style, opp_fluid = excluded.opp_fluid, opp_formation = excluded.opp_formation,
+    opp_def_formation = excluded.opp_def_formation, opp_coach = excluded.opp_coach,
     notes = excluded.notes, updated_at = excluded.updated_at`,
-		s.MatchID, s.Own.Style, s.Own.Formation, s.Own.Coach, s.Opp.Style, s.Opp.Formation, s.Opp.Coach,
+		s.MatchID, s.Own.Style, boolInt(s.Own.Fluid), s.Own.Formation, s.Own.defFormation(), s.Own.Coach,
+		s.Opp.Style, boolInt(s.Opp.Fluid), s.Opp.Formation, s.Opp.defFormation(), s.Opp.Coach,
 		s.Notes, formatTime(time.Now()))
 	if err != nil {
 		return err
@@ -143,9 +160,11 @@ func (a *App) Sheet(ctx context.Context, matchID string) (Sheet, error) {
 	defer tx.Rollback()
 	s := Sheet{MatchID: matchID, Own: TeamSheet{Players: []Player{}}, Opp: TeamSheet{Players: []Player{}}, Instructions: []Instruction{}}
 	err = tx.QueryRowContext(ctx, `
-SELECT own_style, own_formation, own_coach, opp_style, opp_formation, opp_coach, notes, updated_at
+SELECT own_style, own_fluid, own_formation, own_def_formation, own_coach,
+       opp_style, opp_fluid, opp_formation, opp_def_formation, opp_coach, notes, updated_at
 FROM sheets WHERE match_id = ?`, matchID).Scan(
-		&s.Own.Style, &s.Own.Formation, &s.Own.Coach, &s.Opp.Style, &s.Opp.Formation, &s.Opp.Coach, &s.Notes, &s.UpdatedAt)
+		&s.Own.Style, &s.Own.Fluid, &s.Own.Formation, &s.Own.DefFormation, &s.Own.Coach,
+		&s.Opp.Style, &s.Opp.Fluid, &s.Opp.Formation, &s.Opp.DefFormation, &s.Opp.Coach, &s.Notes, &s.UpdatedAt)
 	if err == sql.ErrNoRows {
 		return Sheet{}, fmt.Errorf("%w: ficha da partida %s", ErrNotFound, matchID)
 	}

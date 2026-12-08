@@ -22,9 +22,11 @@ from .recordings import Recording
 from .report import Report
 
 DB = Path("data/efb.sqlite")
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 
 SCHEMA = (Path(__file__).parent / "schema.sql").read_text()
+# Columns schema.sql has that a file from before their version lacks: (table, column, declaration).
+ADDED_COLUMNS = [("lineups", "fluid", "INTEGER CHECK (fluid IN (0, 1))")]
 
 def connect(path: Path = DB) -> sqlite3.Connection:
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -36,8 +38,12 @@ def connect(path: Path = DB) -> sqlite3.Connection:
     version = con.execute("PRAGMA user_version").fetchone()[0]
     if version > SCHEMA_VERSION:
         raise RuntimeError(f"{path} has schema version {version}, newer than {SCHEMA_VERSION}")
-    # Older versions only lack tables: the CREATE ... IF NOT EXISTS below adds them.
+    # Older versions lack tables, which the CREATE ... IF NOT EXISTS below adds, and
+    # the columns of ADDED_COLUMNS.
     con.executescript(SCHEMA)
+    for table, column, decl in ADDED_COLUMNS:
+        if column not in {r[1] for r in con.execute(f"PRAGMA table_info({table})")}:
+            con.execute(f"ALTER TABLE {table} ADD COLUMN {column} {decl}")
     con.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
     return con
 
@@ -116,13 +122,17 @@ def _save_v4(con: sqlite3.Connection, match_id: str, rep: Report, clock: Sequenc
 def _save_lineups(con: sqlite3.Connection, match_id: str, det: Detected,
                   seen: dict[tuple[str, int], cards.Seen]) -> None:
     for t in det.teams.values():
-        con.execute("INSERT INTO lineups VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        con.execute("""INSERT INTO lineups (match_id, team, coach, coach_image, style, layout, formation,
+                       formation_attack, formation_defence, fluid) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                     (match_id, t.team, t.coach, t.coach_image or None, t.style, t.tab,
                      t.formations.get(t.tab) or None, t.formations.get("attack") or None,
-                     t.formations.get("defence") or None))
+                     t.formations.get("defence") or None, int(t.fluid)))
         con.executemany("INSERT INTO lineup_players VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", [
             (match_id, t.team, i + 1, c.position, c.name, c.number, c.rating, *pitch_xy(c), c.role,
              c.image or None) for i, c in enumerate(t.cards)])
+        con.executemany("INSERT INTO lineup_layouts VALUES (?, ?, ?, ?, ?, ?)", [
+            (match_id, t.team, i + 1, layout, *pitch_xy(c, layout))
+            for i, c in enumerate(t.cards) for layout in sorted(c.at)])
     images = {(t.team, i + 1): c.image for t in det.teams.values() for i, c in enumerate(t.cards) if c.image}
     ids = cards.assign(con, match_id, seen, images)
     con.executemany("INSERT INTO lineup_cards VALUES (?, ?, ?, ?, ?)",

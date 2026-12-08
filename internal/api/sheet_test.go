@@ -112,9 +112,10 @@ func TestSheetEndpoints(t *testing.T) {
 // lineup screens') and the shots on target of the full-time screen.
 func TestMatchesSheetAndSetup(t *testing.T) {
 	srv := server(t,
-		// m1: AVI (a) at home, UDI (b) away.
-		`INSERT INTO lineups VALUES ('m1', 'a', NULL, NULL, 'Posse de bola', 'defence', '4-3-3', NULL, '4-2-1-3')`,
-		`INSERT INTO lineups VALUES ('m1', 'b', NULL, NULL, 'Por fora', '', '3-1-4-2', NULL, NULL)`,
+		// m1: AVI (a) at home, processed before fluid formations were read (NULL);
+		// UDI (b) away, with a fluid formation.
+		`INSERT INTO lineups VALUES ('m1', 'a', NULL, NULL, 'Posse de bola', 'defence', '4-3-3', NULL, '4-2-1-3', NULL)`,
+		`INSERT INTO lineups VALUES ('m1', 'b', NULL, NULL, 'Por fora', 'defence', '5-2-1-2', '3-2-3-2', '5-2-1-2', 1)`,
 		`INSERT INTO game_stats VALUES ('m1', 'full', 2, 'Chutes a gol', 7, 1)`,
 	)
 	type item struct {
@@ -130,7 +131,7 @@ func TestMatchesSheetAndSetup(t *testing.T) {
 	}
 	wantSetup := map[string]store.TeamSetup{
 		"a": {Formation: "4-2-1-3", Style: "Posse de bola"}, // the defence layout wins
-		"b": {Formation: "3-1-4-2", Style: "Por fora"},
+		"b": {Formation: "3-2-3-2", DefFormation: "5-2-1-2", Style: "Por fora"},
 	}
 	if !maps.Equal(got[0].Setup, wantSetup) || !maps.Equal(got[0].ShotsOnTarget, map[string]int{"a": 7, "b": 1}) {
 		t.Fatalf("from the screens: setup %v, shots %v", got[0].Setup, got[0].ShotsOnTarget)
@@ -149,11 +150,23 @@ func TestMatchesSheetAndSetup(t *testing.T) {
 		t.Fatalf("with the sheet: setup %v", got[0].Setup)
 	}
 
-	send(t, "PUT", url, `{"own":{"style":"quick_counter","formation":"4-1-2-3","players":[
+	// A fluid formation without its defensive one is incomplete.
+	send(t, "PUT", url, `{"own":{"style":"quick_counter","fluid":true,"formation":"4-2-1-3","players":[
 		{"name":"Alfa","position":"ca","style":"oportunista","def_style":"pressao","starter":true}]}}`, 200, nil)
+	send(t, "GET", srv.URL+"/api/matches", "", 200, &got)
+	if got[0].Sheet == nil || !slices.Equal(got[0].Sheet.Missing, []string{"formação defensiva"}) {
+		t.Fatalf("fluid without its defensive formation: %+v", got[0].Sheet)
+	}
+
+	send(t, "PUT", url, `{"own":{"style":"quick_counter","fluid":true,"formation":"4-2-1-3","def_formation":"4-3-3",
+		"players":[{"name":"Alfa","position":"ca","style":"oportunista","def_style":"pressao","starter":true}]}}`, 200, nil)
 	raw = send(t, "GET", srv.URL+"/api/matches", "", 200, &got)
 	if !strings.Contains(raw, `"sheet":{"missing":[]}`) {
 		t.Fatalf("complete sheet: %s", raw)
+	}
+	wantSetup["a"] = store.TeamSetup{Formation: "4-2-1-3", DefFormation: "4-3-3", Style: "Contra-ataque rápido"}
+	if !maps.Equal(got[0].Setup, wantSetup) {
+		t.Fatalf("with a fluid formation: setup %v", got[0].Setup)
 	}
 }
 
@@ -161,7 +174,8 @@ func TestMatchesSheetAndSetup(t *testing.T) {
 func TestMatchesWithoutScreens(t *testing.T) {
 	srv := server(t, `DELETE FROM game_screens WHERE moment = 'full'`)
 	raw := send(t, "GET", srv.URL+"/api/matches", "", 200, nil)
-	for _, want := range []string{`"shots_on_target":null`, `"a":{"formation":"4-3-3","style":""}`, `"b":{"formation":"","style":""}`} {
+	for _, want := range []string{`"shots_on_target":null`, `"a":{"formation":"4-3-3","def_formation":"","style":""}`,
+		`"b":{"formation":"","def_formation":"","style":""}`} {
 		if !strings.Contains(raw, want) {
 			t.Fatalf("reply lacks %s: %s", want, raw)
 		}

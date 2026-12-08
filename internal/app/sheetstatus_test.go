@@ -26,7 +26,15 @@ func TestSheetSummaries(t *testing.T) {
 		}},
 		Opp: TeamSheet{Style: "contra_ataque_rapido"},
 	}
-	for _, s := range []Sheet{complete, partial, {MatchID: "empty"}} {
+	// A fluid formation needs both; a defensive one without it is not kept.
+	fluid := Sheet{
+		MatchID: "fluid",
+		Own: TeamSheet{Style: "posse_de_bola", Fluid: true, Formation: "4-2-1-3", Players: []Player{
+			{Name: "Alfa", Position: "ca", Style: "oportunista", DefStyle: "pressao", Starter: true},
+		}},
+		Opp: TeamSheet{Formation: "5-2-3", DefFormation: "5-2-3"},
+	}
+	for _, s := range []Sheet{complete, partial, fluid, {MatchID: "empty"}} {
 		if err := a.PutSheet(ctx, s); err != nil {
 			t.Fatal(err)
 		}
@@ -37,8 +45,9 @@ func TestSheetSummaries(t *testing.T) {
 	}
 	want := map[string]SheetSummary{
 		"done": {
-			Status:   SheetStatus{Missing: []string{}},
-			OwnStyle: "posse_de_bola", OwnFormation: "4-2-1-3", OppFormation: "4-4-2",
+			Status: SheetStatus{Missing: []string{}},
+			Own:    SetupTyped{Style: "posse_de_bola", Formation: "4-2-1-3"},
+			Opp:    SetupTyped{Formation: "4-4-2"},
 		},
 		"partial": {
 			Status: SheetStatus{Missing: []string{
@@ -47,7 +56,13 @@ func TestSheetSummaries(t *testing.T) {
 				"estilo ofensivo de 1 jogador",
 				"estilo defensivo de 2 jogadores",
 			}},
-			OwnFormation: "4-2-1-3", OppStyle: "contra_ataque_rapido",
+			Own: SetupTyped{Formation: "4-2-1-3"},
+			Opp: SetupTyped{Style: "contra_ataque_rapido"},
+		},
+		"fluid": {
+			Status: SheetStatus{Missing: []string{"formação defensiva"}},
+			Own:    SetupTyped{Style: "posse_de_bola", Fluid: true, Formation: "4-2-1-3"},
+			Opp:    SetupTyped{Formation: "5-2-3"},
 		},
 		"empty": {Status: SheetStatus{Missing: []string{"estilo de jogo do time", "formação", "jogadores"}}},
 	}

@@ -14,11 +14,14 @@ import (
 
 // What efb-match stores after reading the lineup and instructions screens.
 var lineupRows = []string{
-	`INSERT INTO lineups VALUES ('m1', 'a', NULL, 'm1/coach-a.png', 'Posse de bola', 'defence', '4-2-1-3', '4-2-1-3', '4-2-1-3')`,
-	`INSERT INTO lineups VALUES ('m1', 'b', 'Antonio Conte', NULL, 'Contra-ataque rápido', '', '4-1-3-2', NULL, NULL)`,
+	// Own fluid formation (cards from its attack layout), the opponent without one.
+	`INSERT INTO lineups VALUES ('m1', 'a', NULL, 'm1/coach-a.png', 'Posse de bola', 'attack', '4-2-1-3', '4-2-1-3', '4-3-3', 1)`,
+	`INSERT INTO lineups VALUES ('m1', 'b', 'Antonio Conte', NULL, 'Contra-ataque rápido', '', '4-1-3-2', NULL, NULL, 0)`,
 	`INSERT INTO lineup_players VALUES ('m1', 'a', 1, 'GO', 'Joan García', 1, 94, 0.5, 0.14, 1, 'm1/card-a-01.png')`,
 	`INSERT INTO lineup_players VALUES ('m1', 'a', 2, 'ZC', 'Pau Cubarsí', 22, 102, 0.6, 0.29, 3, 'm1/card-a-02.png')`,
 	`INSERT INTO lineup_players VALUES ('m1', 'b', 1, 'MLE', 'Raphinha', NULL, 102, 0.18, 0.67, NULL, NULL)`,
+	`INSERT INTO lineup_layouts VALUES ('m1', 'a', 1, 'attack', 0.5, 0.14), ('m1', 'a', 1, 'defence', 0.5, 0.13),
+		('m1', 'a', 2, 'attack', 0.6, 0.29)`,
 	`INSERT INTO cards VALUES (1, 'Joan García', 'm1/card-a-01.png'), (2, 'Pau Cubarsí', 'm1/card-a-02.png'), (3, 'Raphinha', NULL)`,
 	`INSERT INTO lineup_cards VALUES ('m1', 'a', 1, 1, NULL), ('m1', 'a', 2, 2, NULL), ('m1', 'b', 1, 3, NULL)`,
 	`INSERT INTO lineup_instructions VALUES ('m1', 'attack1', 'Defensivo', NULL)`,
@@ -38,6 +41,16 @@ func TestReportLineups(t *testing.T) {
 	p := l.Teams[0].Players[1]
 	if p.Name != "Pau Cubarsí" || *p.Number != 22 || *p.Role != 3 || *p.Image != "m1/card-a-02.png" || *p.Card != 2 {
 		t.Fatalf("card = %+v", p)
+	}
+	if a, b := l.Teams[0], l.Teams[1]; a.Fluid == nil || !*a.Fluid || b.Fluid == nil || *b.Fluid {
+		t.Fatalf("fluid = %v, %v", a.Fluid, b.Fluid)
+	}
+	wantAt := map[string]store.PitchPoint{"attack": {X: 0.5, Y: 0.14}, "defence": {X: 0.5, Y: 0.13}}
+	if at := l.Teams[0].Players[0].At; !reflect.DeepEqual(at, wantAt) {
+		t.Fatalf("goalkeeper at = %v, want %v", at, wantAt)
+	}
+	if at := l.Teams[1].Players[0].At; at == nil || len(at) != 0 {
+		t.Fatalf("no fluid formation, at = %#v, want empty", at)
 	}
 	if len(l.Instructions) != 3 || *l.Instructions[1].Player != "Raphinha" {
 		t.Fatalf("instructions = %+v", l.Instructions)
@@ -59,8 +72,14 @@ func TestSheetSuggestedFromLineups(t *testing.T) {
 	var got sheetReply
 	send(t, "GET", srv.URL+"/api/matches/m1/sheet", "", 200, &got)
 	own, opp := got.Sheet.Own, got.Sheet.Opp
-	if got.Saved || own.Style != "possession_game" || own.Formation != "4-2-1-3" || len(own.Players) != 2 {
+	if got.Saved || own.Style != "possession_game" || len(own.Players) != 2 {
 		t.Fatalf("own = %+v", own)
+	}
+	if !own.Fluid || own.Formation != "4-2-1-3" || own.DefFormation != "4-3-3" {
+		t.Fatalf("own formations = fluid %v, %q / %q", own.Fluid, own.Formation, own.DefFormation)
+	}
+	if opp.Fluid || opp.Formation != "4-1-3-2" || opp.DefFormation != "" {
+		t.Fatalf("opp formations = fluid %v, %q / %q", opp.Fluid, opp.Formation, opp.DefFormation)
 	}
 	if own.Players[0].Position != "gk" || own.Players[1].Position != "cb" || *own.Players[1].Number != 22 {
 		t.Fatalf("own players = %+v", own.Players)
@@ -95,7 +114,7 @@ var secondMatch = []string{
 	`INSERT INTO matches VALUES ('m2', 60, 900, 450, 5, '2026-12-06T20:00:00Z')`,
 	`INSERT INTO teams VALUES ('m2', 'a', 'home', 'BAR', 'Barcelona', 'cyan', 'Lucas', NULL, NULL)`,
 	`INSERT INTO teams VALUES ('m2', 'b', 'away', 'MUN', 'Manchester United', 'white', 'CPU', NULL, NULL)`,
-	`INSERT INTO lineups VALUES ('m2', 'a', NULL, NULL, NULL, 'defence', '4-3-3', NULL, NULL)`,
+	`INSERT INTO lineups VALUES ('m2', 'a', NULL, NULL, NULL, 'defence', '4-3-3', NULL, NULL, 0)`,
 	`INSERT INTO lineup_players VALUES ('m2', 'a', 1, 'ZC', 'nou Cubarsí', 2, 102, 0.4, 0.3, NULL, 'm2/card-a-01.png')`,
 	`INSERT INTO lineup_players VALUES ('m2', 'a', 2, 'ZC', 'Pau Cubarsí', 5, 98, 0.6, 0.3, NULL, 'm2/card-a-02.png')`,
 	`INSERT INTO cards VALUES (4, 'Pau Cubarsí', 'm2/card-a-02.png')`,
