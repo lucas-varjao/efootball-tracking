@@ -42,7 +42,7 @@ func TestOpenMigratesAndSeeds(t *testing.T) {
 		}
 	}
 	// Styles the game offers in both the attacking and the defensive list.
-	for _, key := range []string{"basic", "box_to_box", "destroyer"} {
+	for _, key := range []string{"basic", "box_to_box", "anchor_man", "destroyer"} {
 		it, err := a.GetItem(t.Context(), "player_style", key)
 		if err != nil || it.Group != "both" || !it.Active {
 			t.Fatalf("player_style %s: %+v, %v (want an active style in both lists)", key, it, err)
@@ -78,6 +78,31 @@ func TestReopenKeepsData(t *testing.T) {
 	after, _ := b.Catalog(t.Context())
 	if len(after) != len(before)-1 {
 		t.Fatalf("catalogue has %d items after reopen, want %d (no reseed)", len(after), len(before)-1)
+	}
+}
+
+// A catalogue seeded before migration 6 had the Anchor Man only in the
+// attacking list: the migration moves it to both, unless changed in the app.
+func TestMigrationAnchorManBoth(t *testing.T) {
+	for _, tc := range []struct{ before, want string }{{"attack", "both"}, {"defence", "defence"}} {
+		a, path := open(t)
+		ctx := t.Context()
+		if _, err := a.db.ExecContext(ctx, "UPDATE catalog SET grp = ? WHERE kind = 'player_style' AND key = 'anchor_man'", tc.before); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := a.db.ExecContext(ctx, "PRAGMA user_version = 5"); err != nil {
+			t.Fatal(err)
+		}
+		a.Close()
+		b, err := Open(ctx, path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := b.GetItem(ctx, "player_style", "anchor_man")
+		b.Close()
+		if err != nil || got.Group != tc.want {
+			t.Fatalf("anchor_man was %q: group %q, %v; want %q", tc.before, got.Group, err, tc.want)
+		}
 	}
 }
 

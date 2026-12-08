@@ -51,9 +51,10 @@ STYLE_KEY = {
 # Since v6.0.0 a player has an attacking and a defensive playing style. Which
 # list each style belongs to, from eFHUB player pages (playingStyle vs
 # playingStyleDefensive, 45 players, 2026-12-06) and its tables: the Destroyer
-# has positions in both lists; the Box-to-Box is in both on the game's screens.
+# has positions in both lists; the Box-to-Box and the Anchor Man are in both
+# on the game's screens.
 DEFENSIVE = {16, 17, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33}
-BOTH = {7, 9}
+BOTH = {7, 8, 9}
 # In both lists on the game's screens, for every position; not in eFHUB's tables.
 BASIC = {"kind": "player_style", "key": "basic", "name": "Básico", "group": "both",
          "description": "Estilo padrão, sem especialização; vale para qualquer posição.", "active": True}
