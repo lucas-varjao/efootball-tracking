@@ -16,7 +16,8 @@ import pandas as pd
 
 from . import cards, hud
 from .gamestats import Screen
-from .lineup import Detected, pitch_xy
+from .lineup import Detected
+from .lineup_roles import pitch_xy
 from .metrics import HEAT_CELL
 from .recordings import Recording
 from .report import Report

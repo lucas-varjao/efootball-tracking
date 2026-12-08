@@ -80,7 +80,10 @@ See `README.md` (Portuguese) for the approach and roadmap.
     records `possession_error_half` / `possession_error_full` (estimate minus
     game, points) in `quality`: the automatic check of the possession estimate.
     A score digit the whole-frame OCR missed is read again from its cell,
-    enlarged (`score_cells`). Without a full-time screen (the opponent quit,
+    enlarged (`score_cells`), and so is a possession pair it missed or that
+    does not add up to 100 (`possession_cells`; the game's always do, and a
+    pair that still does not is left out, never completed as 100 minus one
+    side). Without a full-time screen (the opponent quit,
     or the recording was cut) the dashboard's match list takes the score from
     the last HUD read once the clock is in the second half (`score_source:
     "hud"`); a forfeit's official score can differ (3 x 0).
@@ -325,8 +328,14 @@ Seen on one match so far (2026-12-08_00-19-47, 1 x 1 after 90', 2 x 4 after
   `uv run efb-match cards-check` compares a built database with it (on them:
   same card <= 2.4 %, different cards >= 11.2 %). `tests/test_cards.py` runs on
   frame crops in `tests/fixtures/cards/`.
-- Cards are matched to the report's roles (Hungarian on standardized shapes,
-  GO -> role 1) so the average-formation pitch can show faces and names.
+- The team style is read right-aligned at the bottom right of the pitch and
+  only as a name of `lineup.TEAM_STYLES` (the catalogue seed's team styles;
+  a test keeps them equal): a back three's name plate sits on that row, and
+  cards cut the label short from the left (".tra-ataque" is "Contra-ataque").
+  A style Konami adds goes in both, else it reads as none.
+- Cards are matched to the report's roles (`lineup_roles.py`: Hungarian on
+  standardized shapes, GO -> role 1) so the average-formation pitch can show
+  faces and names.
 - `tests/test_lineup.py` runs on OCR boxes of BAR x BAR and AVI x UDI frames
   (`tests/fixtures/`), so it needs no recording.
 - `uv run efb-match lineup <id>` prints the detection from the OCR cache in

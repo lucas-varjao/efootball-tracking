@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from efootball_tracking import lineup, lineup_video
+from efootball_tracking import lineup, lineup_roles, lineup_video
 from efootball_tracking.gamestats import Box
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -37,6 +37,10 @@ FSO = _load("lineup-fso-forfeit.json")
 # opponent without one (44); at half time the opponent's switches between 5-1-2-2 and
 # 5-2-3 (795.6, 798.6) and the own defence layout before its label shows (805.6).
 FLUID = _load("lineup-fluid.json")
+# 2026-12-08_00-19-47: the opponent (FC Barcelona, fluid, back three) on its attack (40 s)
+# and defence (42) layouts. Its right centre-back's name plate ("Martín Cáceres") sits on
+# the style's row, and its card covers the style's start (".tra-ataque").
+BACK_THREE = _load("lineup-back-three.json")
 
 
 def test_opponent_lineup():
@@ -49,6 +53,28 @@ def test_opponent_lineup():
     # Aubameyang's position label was not read: the card comes from its name plate.
     assert by_name["P. E. Aubameyang"].position == ""
     assert by_name["Joan García"].position == "GO"
+
+
+def test_style_next_to_a_name_plate():
+    for t, tab, formation in ((40.0, "attack", "3-1-3-3"), (42.0, "defence", "5-2-3")):
+        s = lineup.parse_screen(BACK_THREE[t], t)
+        assert (s.team, s.tab, s.formation, s.style) == ("b", tab, formation, "Contra-ataque")
+        assert "Martín Cáceres" in {c.name for c in s.cards}
+
+
+def test_team_style_only_from_the_catalogue():
+    assert [lineup.team_style(r) for r in (
+        "Posse de bola", "Contra-ataque rápido", ".tra-ataque", "ue rápido", "e de bola", "Sobreposição",
+    )] == ["Posse de bola", "Contra-ataque rápido", "Contra-ataque", "Contra-ataque rápido", "Posse de bola",
+           "Sobreposição"]
+    # Player names, reads too short to tell and slips are not styles.
+    assert [lineup.team_style(r) for r in ("Martín Cáceres", "Jules Koundé", "Ataque", "itra-ataque", "")] == [
+        None, None, None, None, None]
+
+
+def test_team_styles_match_the_catalogue_seed():
+    seed = json.loads((Path(__file__).parents[1] / "internal/app/catalog_seed.json").read_text())
+    assert {i["name"] for i in seed["items"] if i["kind"] == "team_style"} == set(lineup.TEAM_STYLES)
 
 
 def test_opponent_lineup_with_layouts():
@@ -154,8 +180,8 @@ def test_match_roles_by_shape():
              for i, (x, y) in enumerate(shape)]
     order = [1, 5, 3, 2, 4, 9, 7, 6, 8, 11, 10]            # role of each card
     roles = {r: (5 + shape[i][1] * 80, shape[i][0] * 60) for i, r in enumerate(order)}
-    assert lineup.match_roles(cards, roles) == dict(enumerate(order))
-    assert lineup.match_roles(cards[:5], roles) == {}
+    assert lineup_roles.match_roles(cards, roles) == dict(enumerate(order))
+    assert lineup_roles.match_roles(cards[:5], roles) == {}
 
 
 def test_formation_label_adds_up_to_ten():
