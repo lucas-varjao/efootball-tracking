@@ -19,6 +19,7 @@ from . import (
     gamestats,
     hud,
     lineup,
+    lineup_video,
     meta,
     radar,
     recordings,
@@ -75,7 +76,7 @@ def build(args: argparse.Namespace) -> None:
     det = None
     if not args.no_lineups and have_video:
         t3 = time.monotonic()
-        det = lineup.detect(lineup.read(str(p["video"]), refresh=args.refresh_lineups), kickoff)
+        det = lineup.detect(lineup_video.read(str(p["video"]), refresh=args.refresh_lineups), kickoff)
         rep.quality["lineups_s"] = time.monotonic() - t3
     reads: list[hud.Read] = []
     if not args.no_hud and have_video:
@@ -100,7 +101,8 @@ def build(args: argparse.Namespace) -> None:
         print(f"game {s.moment} screen at {s.t:.0f}s: {s.home_goals}-{s.away_goals},",
               f"possession {s.value(gamestats.POSSESSION)}, {len(s.stats)} stats, coaches {s.coaches}")
     for t in (det.teams.values() if det else ()):
-        print(f"lineup {t.team}: {t.coach} · {t.style} · {t.formations} · {len(t.cards)} cards,",
+        print(f"lineup {t.team}: {t.coach} · {t.style} · {t.formations}{' fluid' if t.fluid else ''} · "
+              f"{len(t.cards)} cards,",
               f"{sum(c.role is not None for c in t.cards)} matched to roles")
     if det and det.slots:
         print("instructions:", ", ".join(f"{s.slot}={s.instruction}" + (f" ({s.player})" if s.player else "")
@@ -271,9 +273,9 @@ def process(args: argparse.Namespace) -> None:
 def _lineups(rec: recordings.Recording, rep: report.Report, screens: list[gamestats.Screen],
              det: lineup.Detected, video: Path, media: Path) -> dict[tuple[str, int], cards.Seen]:
     """Card art, crops, report roles and coaches for the lineups read on the screens."""
-    frame = lineup.Frames(str(video))
+    frame = lineup_video.Frames(str(video))
     seen = cards.read(frame, det.teams)
-    lineup.save_images(frame, det, media, rec.id, {k: s.crop for k, s in seen.items()})
+    lineup_video.save_images(frame, det, media, rec.id, {k: s.crop for k, s in seen.items()})
     # Coaches' names also sit under the stats table (home, away).
     coaches = next((s.coaches for s in screens if len(s.coaches) == 2), [])
     for k, tm in rec.teams.items():
@@ -293,7 +295,7 @@ def lineups(args: argparse.Namespace) -> None:
     lineups, slots and changes; per-frame reads with --frames / --at; a test
     fixture of chosen frames with --fixture."""
     p = _paths(args.id)
-    frames = lineup.read(str(p["video"]), refresh=args.refresh)
+    frames = lineup_video.read(str(p["video"]), refresh=args.refresh)
     if args.fixture:
         times = {float(t) for t in args.times.split(",")}
         # The performance overlay (FPS, CPU, GPU) runs along the top edge, above any game text.
@@ -327,10 +329,11 @@ def lineups(args: argparse.Namespace) -> None:
     det = lineup.detect(frames, kickoff)
     for t in det.teams.values():
         print(f"\nteam {t.team} ({t.tab or 'single'} layout from {t.photo_t}s): {t.coach} · {t.style} · "
-              f"{t.formations}")
+              f"{t.formations}{' · fluid formation' if t.fluid else ''}")
         for i, c in enumerate(t.cards):
+            at = "".join(f" {k[:3]} ({x:.0f}, {y:.0f})" for k, (x, y) in sorted(c.at.items()))
             print(f"  {i + 1:2} {c.position or '?':4} {c.number or '':>3} {c.name or '—':26} {c.rating or '':>4}"
-                  f"  ({c.x:.0f}, {c.y:.0f}) from {c.t}s")
+                  f"  ({c.x:.0f}, {c.y:.0f}) from {c.t}s{at}")
     for s in det.slots:
         print(f"slot {s.slot}: {s.instruction}" + (f" -> {s.player}" if s.player else ""))
     for c in det.changes:
