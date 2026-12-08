@@ -63,7 +63,9 @@ See `README.md` (Portuguese) for the approach and roadmap.
     completed passes and possession against the stats screens per team and
     half (half 2 = full-time minus half-time).
   - `store.py` + `schema.sql`: the SQLite report store `data/efb.sqlite`
-    (STRICT tables; a match is replaced whole). Since version 4 it also holds
+    (STRICT tables; a match is replaced whole). New tables come from
+    `CREATE ... IF NOT EXISTS`; a column added to an existing table also goes
+    in `store.ADDED_COLUMNS`, which `connect` adds to older files. Since version 4 it also holds
     `clock`, `sequences`, `events`, `team_metrics` and `frames` (tracks at
     10 Hz in team "a"'s frame, players by role as int16 decimetres in a
     BLOB). `recordings.py` reads `recordings.toml`.
@@ -79,9 +81,11 @@ See `README.md` (Portuguese) for the approach and roadmap.
     the last HUD read once the clock is in the second half (`score_source:
     "hud"`); a forfeit's official score can differ (3 x 0).
   - `lineup.py`: the pre-match screens by OCR (see "Lineup screens" below):
-    lineups of both teams, coaches, team style, formations, the Titulares list
-    (shirt numbers) and the four individual-instruction slots. Boxes cached in
-    `data/lineups/<id>.json`; card and coach crops written to
+    lineups of both teams, coaches, team style, formations (fluid or not),
+    the Titulares list (shirt numbers) and the four individual-instruction
+    slots. `lineup_video.py` takes them from the recording: boxes cached in
+    `data/lineups/<id>.json`, formation labels read again in
+    `data/lineups/<id>.formations.json`; card and coach crops written to
     `data/media/<id>/`. `efb-match build` stores them (`--no-lineups`,
     `--refresh-lineups`).
   - `cards.py`: card identity across matches from the card's art (see
@@ -138,16 +142,19 @@ See `README.md` (Portuguese) for the approach and roadmap.
     research with sources) for team styles and instructions.
   - Since v6.0.0 a player has an attacking and a defensive playing style. A
     player style's `group` is its list (`attack`, `defence`, `both`), and a
-    sheet player has `style` (attacking) and `def_style` (defensive).
+    sheet player has `style` (attacking) and `def_style` (defensive). The
+    same pattern for a team's fluid formation: `fluid`, `formation` (then the
+    attacking one) and `def_formation` (stored as "" without `fluid`).
   - `GET /api/matches/{id}/sheet` returns the saved sheet, or one suggested
     from the detected lineups (`saved: false`) until it is saved, and `cards`
     (card id -> crop of this match) for the thumbnails. Sheet players carry
     `card` (null when typed in).
   - `GET /api/matches` adds each match's `sheet` (`app.SheetSummaries`): null
     until saved, else `missing` (what it lacks, in Portuguese; empty when
-    filled in). Only the own side counts: team style, formation, players, and
-    every player's (substitutes too) position, attacking and defensive styles.
-    Each team's `setup` (formation, team style name) comes from the saved
+    filled in). Only the own side counts: team style, formation (both of a
+    fluid one), players, and every player's (substitutes too) position,
+    attacking and defensive styles. Each team's `setup` (formation,
+    `def_formation` when fluid, team style name) comes from the saved
     sheet, else the lineup screens (`store/summary.go`), and
     `shots_on_target` from the full-time stats screen ("Chutes a gol").
   - Web routes: `#/<id>` (analysis), `#/<id>/ficha` (match sheet),
@@ -252,8 +259,20 @@ uv run efb-match build <id>         # report again from the extracted positions 
 - Candidates are keyframes whose yellow "Força coletiva" number or white
   "Titulares" bar shows (checked at 384x216); only those are OCR'd.
 - Team "a" (own) is the screen with the "Pronto" button, team "b" the one with
-  "Fechar". The own screen has attack/defence tabs (lineup layout with and
-  without the ball); `layout` says which one the cards come from.
+  "Fechar". `layout` says which layout the cards come from.
+- Fluid formation (either team): the screen has the "Ataque" / "Defesa" label
+  and the "Alternar ATQ/DEF" toggle, each tab its own layout and formation
+  label; without it, neither (seen on 8 matches: every own team fluid, two
+  opponents fluid, six not). The label names the positions, so a layout that
+  only moves players keeps it (own 4-2-1-3 on both tabs in 2026-12-05_22-40-50).
+  `lineups.fluid`, and `lineup_layouts` places each card on both layouts
+  (names paired loosely: a layout seen on one frame has names cut short). Two
+  tabs with one formation and every card in place are not fluid. A screen of a
+  team with tabs that lacks the label is the switch animation: it counts for
+  nothing (no change at half time).
+- The whole-frame OCR often misses a short formation label ("4-3-3"):
+  `lineup_video.formation_cells` reads the cell again, enlarged. A label only
+  counts when its lines add up to 10.
 - Settings at kickoff are the last ones read before kickoff (the first time
   the radar stays on for >= 50 % of the next 10 s; menus can show the radar
   briefly). Anything that changes later (style, formations, slot

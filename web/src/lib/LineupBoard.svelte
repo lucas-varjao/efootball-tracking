@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { mediaUrl, type Lineup, type Team } from './api';
+  import { mediaUrl, type Layout, type Lineup, type LineupCard, type Team } from './api';
   import { teamColour } from './format';
 
   interface Props {
@@ -8,14 +8,31 @@
   }
   let { lineup, team }: Props = $props();
 
-  const LAYOUT: Record<string, string> = { attack: 'com a bola', defence: 'sem a bola', '': '' };
+  const LAYOUT: Record<string, string> = { attack: 'ofensiva', defence: 'defensiva', '': '' };
+  const LAYOUTS: Layout[] = ['attack', 'defence'];
+  let fluid = $derived(lineup.fluid === true);
   let formations = $derived(
-    [
-      lineup.formation_defence && `${lineup.formation_defence} sem a bola`,
-      lineup.formation_attack && lineup.formation_attack !== lineup.formation_defence && `${lineup.formation_attack} com a bola`,
-      !lineup.formation_defence && !lineup.formation_attack && lineup.formation,
-    ].filter(Boolean) as string[],
+    fluid
+      ? [
+          'Formação fluida',
+          lineup.formation_attack && `${lineup.formation_attack} ofensiva`,
+          lineup.formation_defence && `${lineup.formation_defence} defensiva`,
+        ]
+      : [
+          // Matches processed before fluid formations were read keep the old labels.
+          lineup.formation_defence && `${lineup.formation_defence} sem a bola`,
+          lineup.formation_attack && lineup.formation_attack !== lineup.formation_defence && `${lineup.formation_attack} com a bola`,
+          !lineup.formation_defence && !lineup.formation_attack && lineup.formation,
+        ],
   );
+  // A fluid formation's layouts with cards placed on them, and the one on the pitch.
+  let layouts = $derived(fluid ? LAYOUTS.filter((l) => lineup.players.some((p) => p.at[l])) : []);
+  let chosen = $state<Layout | null>(null);
+  let view = $derived(
+    chosen && layouts.includes(chosen) ? chosen : layouts.includes(lineup.layout as Layout) ? lineup.layout : (layouts[0] ?? lineup.layout),
+  );
+  const place = (p: LineupCard) => (view ? p.at[view as Layout] : undefined) ?? p;
+  const unplaced = (p: LineupCard) => layouts.length > 0 && !p.at[view as Layout];
 </script>
 
 <div class="board">
@@ -30,16 +47,32 @@
       <div class="muted">Técnico: {lineup.coach ?? '—'}</div>
       <div>
         {#if lineup.style}<span class="chip">{lineup.style}</span>{/if}
-        {#each formations as f (f)}<span class="chip">{f}</span>{/each}
+        {#each formations.filter(Boolean) as f (f)}<span class="chip">{f}</span>{/each}
       </div>
     </div>
   </div>
   {#if lineup.players.length}
-    <div class="pitch" role="img" aria-label="Escalação de {team.name}{LAYOUT[lineup.layout] ? `, ${LAYOUT[lineup.layout]}` : ''}">
+    {#if layouts.length > 1}
+      <div class="seg toggle" role="group" aria-label="Disposição de {team.name}">
+        {#each layouts as l (l)}
+          <button type="button" aria-pressed={view === l} onclick={() => (chosen = l)}>
+            {l === 'attack' ? 'Ofensiva' : 'Defensiva'}
+            {#if lineup[`formation_${l}`]}<span class="num">{lineup[`formation_${l}`]}</span>{/if}
+          </button>
+        {/each}
+      </div>
+    {/if}
+    <div class="pitch" role="img" aria-label="Escalação de {team.name}{LAYOUT[view] ? `, disposição ${LAYOUT[view]}` : ''}">
       <div class="box top"></div>
       <div class="box bottom"></div>
       {#each lineup.players as p, i (i)}
-        <figure class="pcard" style:left="{p.x * 100}%" style:top="{(1 - p.y) * 100}%">
+        {@const at = place(p)}
+        <figure
+          class={['pcard', unplaced(p) && 'unplaced']}
+          style:left="{at.x * 100}%"
+          style:top="{(1 - at.y) * 100}%"
+          title={unplaced(p) ? `Posição não lida na disposição ${LAYOUT[view]}` : undefined}
+        >
           {#if p.image}
             <img src={mediaUrl(p.image)} alt="" />
           {:else}
@@ -52,8 +85,12 @@
         </figure>
       {/each}
     </div>
-    {#if lineup.layout}
-      <p class="muted small">Disposição {LAYOUT[lineup.layout]} na tela de escalação.</p>
+    {#if fluid && layouts.length === 1}
+      <p class="muted small">
+        Disposição {LAYOUT[view]} na tela de escalação; a {LAYOUT[view === 'attack' ? 'defence' : 'attack']} não foi lida na gravação.
+      </p>
+    {:else if !fluid && lineup.layout}
+      <p class="muted small">Disposição {lineup.layout === 'attack' ? 'com' : 'sem'} a bola na tela de escalação.</p>
     {/if}
   {:else}
     <p class="muted small">A tela de escalação deste time não aparece na gravação.</p>
@@ -122,6 +159,24 @@
     margin: 0;
     transform: translate(-50%, -50%);
     text-align: center;
+    transition:
+      left 0.25s ease,
+      top 0.25s ease;
+  }
+  .pcard.unplaced {
+    opacity: 0.4;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .pcard {
+      transition: none;
+    }
+  }
+  .toggle {
+    margin-bottom: 8px;
+  }
+  .toggle .num {
+    margin-left: 4px;
+    font-size: 12px;
   }
   .pcard img,
   .blank {

@@ -92,7 +92,7 @@ export function passes(m: MatchSummary, f: Filters): boolean {
   const hay = fold(
     [
       ...m.teams.flatMap((t) => [t.code, t.name]),
-      ...Object.values(m.setup).flatMap((s) => [s.formation, s.style]),
+      ...Object.values(m.setup).flatMap((s) => [s.formation, s.def_formation, s.style]),
       rival(m)?.played_by ?? '',
       when(m.id),
       m.id,

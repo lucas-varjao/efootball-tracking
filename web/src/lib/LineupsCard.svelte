@@ -14,8 +14,8 @@
   const WHAT: Record<string, string> = {
     style: 'estilo do time',
     formation: 'formação',
-    formation_attack: 'formação com a bola',
-    formation_defence: 'formação sem a bola',
+    formation_attack: 'formação ofensiva',
+    formation_defence: 'formação defensiva',
   };
   const what = (w: string) =>
     WHAT[w] ?? (w.startsWith('target:') ? `novo alvo (${w.slice(7)})` : (SLOT_LABEL[w as SlotKey] ?? w));
