@@ -62,27 +62,30 @@ def build(args: argparse.Namespace) -> None:
     tr.players.to_parquet(p["tracks"], index=False)
     tr.ball.to_parquet(p["ball"], index=False)
     t1 = time.monotonic()
-    rep = report.build(tr, fps)
-    rep.quality["tracking_s"] = t1 - t0
-    rep.quality["analysis_s"] = time.monotonic() - t1
     duration = float(positions["t"].max() - positions["t"].min()) if len(positions) else 0.0
     kickoff = _kickoff(positions, fps)
+    # The screens and the HUD say whether the match went to extra time, which the report needs.
     stage("telas")
-    screens = []
+    timings, all_screens = {}, []
     if not args.no_game_stats and have_video:
         t2 = time.monotonic()
-        screens = gamestats.for_video(str(p["video"]), refresh=args.refresh_game_stats)
-        rep.quality["game_stats_s"] = time.monotonic() - t2
+        all_screens = gamestats.for_video(str(p["video"]), refresh=args.refresh_game_stats)
+        timings["game_stats_s"] = time.monotonic() - t2
+    screens = gamestats.pick(all_screens)
     det = None
     if not args.no_lineups and have_video:
         t3 = time.monotonic()
         det = lineup.detect(lineup_video.read(str(p["video"]), refresh=args.refresh_lineups), kickoff)
-        rep.quality["lineups_s"] = time.monotonic() - t3
+        timings["lineups_s"] = time.monotonic() - t3
     reads: list[hud.Read] = []
     if not args.no_hud and have_video:
         t4 = time.monotonic()
         reads = hud.clean(hud.read(str(p["video"]), refresh=args.refresh_hud))
-        rep.quality["hud_s"] = time.monotonic() - t4
+        timings["hud_s"] = time.monotonic() - t4
+    stage("analise")
+    t5 = time.monotonic()
+    rep = report.build(tr, fps, extra_from(all_screens, reads))
+    rep.quality.update(timings, tracking_s=t1 - t0, analysis_s=time.monotonic() - t5)
     found = _recording(args.id, screens, det, p["video"] if have_video else None, kickoff,
                        float(positions["t"].max()) if len(positions) else 0.0)
     rec = meta.apply(found.recording, meta.load_overrides(args.meta))
@@ -110,12 +113,20 @@ def build(args: argparse.Namespace) -> None:
     for c in (det.changes if det else ()):
         print(f"change at {c.t:.0f}s: team {c.team} {c.what} -> {c.value}")
     print(json.dumps({k: round(v, 3) for k, v in rep.quality.items()}, indent=1))
-    print("half 2 starts at", rep.half2_start_s)
+    print("half 2 starts at", rep.half2_start_s, "· extra time at", rep.extra_start_s)
     names = {k: f"{t.code} ({t.side})" for k, t in rec.teams.items()}
     print(rep.possession.to_string(index=False))
     f = rep.phases[["team", "half", "phase", "label", "seconds", "line_height", "length", "width", "area"]]
     print(f.assign(team=f["team"].map(names)).round(1).to_string(index=False))
     print("->", args.db)
+
+
+def extra_from(screens: list[gamestats.Screen], reads: list[hud.Read]) -> float | None:
+    """A recording time between the end of normal time and extra time's kickoff,
+    None when the match had no extra time: the HUD clock's restart at 90:00,
+    else the first of two "Fim de jogo" screens."""
+    t = hud.normal_time_end(reads)
+    return t if t is not None else gamestats.normal_time_end(screens)
 
 
 def _possession_check(rec: recordings.Recording, rep: report.Report,
@@ -154,11 +165,10 @@ def _goal_events(rec: recordings.Recording, rep: report.Report, goals: list[hud.
                  ball: pd.DataFrame) -> pd.DataFrame:
     """Goals read on the HUD as events of the scoring radar team (no position)."""
     team_of = {tm.side: k for k, tm in rec.teams.items()}
-    h2 = rep.half2_start_s
     rows = []
     for g in goals:
         t = _goal_moment(ball, g.t)
-        rows.append({"t_s": t, "half": 2 if h2 is not None and t >= h2 else 1, "seq": pd.NA,
+        rows.append({"t_s": t, "half": rep.half_at(t), "seq": pd.NA,
                      "team": team_of[g.side], "type": "goal", "role": pd.NA, "to_role": pd.NA,
                      "x": np.nan, "y": np.nan, "end_x": np.nan, "end_y": np.nan})
     return pd.DataFrame(rows, columns=rep.events.columns)

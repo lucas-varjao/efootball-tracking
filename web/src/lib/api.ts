@@ -2,7 +2,10 @@
 
 export type TeamKey = 'a' | 'b';
 export type Phase = 'all' | 'in' | 'out';
-export type Half = 0 | 1 | 2;
+/** 0 = whole match, 3 = extra time (both its halves). */
+export type Half = 0 | 1 | 2 | 3;
+/** A period of play: the halves and extra time (never 0, the whole match). */
+export type Period = Exclude<Half, 0>;
 
 export interface Team {
   team: TeamKey;
@@ -35,6 +38,8 @@ export interface MatchSummary {
   /** "game": the full-time screen; "hud": the last HUD read (no full-time screen, as
    *  when the opponent quits; a forfeit's official score can differ); "": no score. */
   score_source: 'game' | 'hud' | '';
+  /** The match went to extra time: the score is after 120 minutes. */
+  extra_time: boolean;
   /** For team "a" (Lucas's); null without a score. */
   result: Result | null;
   /** The match sheet: null until one is saved; `missing` (what Lucas's side lacks) is empty when it is filled in. */
@@ -106,6 +111,7 @@ export interface Report {
     fps: number;
     duration_s: number;
     half2_start_s: number | null;
+    extra_start_s: number | null;
     heat_cell_m: number;
     processed_at: string;
   };
@@ -148,7 +154,7 @@ export interface TeamMetric {
 export interface Sequence {
   seq: number;
   team: TeamKey;
-  half: 1 | 2;
+  half: Period;
   t_start: number;
   t_end: number;
   start_how: 'recovery' | 'restart' | 'unknown';
@@ -167,7 +173,7 @@ export type EventType = 'pass' | 'pass_lost' | 'loss' | 'recovery' | 'final_thir
 export interface MatchEvent {
   idx: number;
   t_s: number;
-  half: 1 | 2;
+  half: Period;
   seq: number | null;
   team: TeamKey;
   type: EventType;
@@ -182,7 +188,7 @@ export interface MatchEvent {
 /** Tracks at 10 Hz in team "a"'s frame ("a" attacks toward x = 105 in both halves). */
 export interface Frame {
   t_s: number;
-  half: 1 | 2;
+  half: Period;
   possession: TeamKey | '';
   dead: boolean;
   ball: [number, number] | null;

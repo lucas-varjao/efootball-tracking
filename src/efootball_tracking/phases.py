@@ -39,13 +39,10 @@ def side_scores(players: pd.DataFrame) -> pd.DataFrame:
                          "first": size["min"], "last": size["max"]}).sort_index()
 
 
-def halves(scores: pd.DataFrame) -> pd.DataFrame:
-    """Split the segments into two halves at the side switch.
-
-    Adds `half` (1 or 2) and `a_left` (team "a" defends the left goal). The
-    split is the point that best agrees with the per-segment side scores,
-    weighted by segment length; with no switch, everything is half 1.
-    """
+def _switch(scores: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
+    """(after the side switch, team "a" defends left) per segment. The split is
+    the point that best agrees with the per-segment side scores, weighted by
+    segment length; with no switch, nothing is after it."""
     s = np.sign(scores["score"].to_numpy()) * scores["frames"].to_numpy()
     total = s.sum()
     before = np.concatenate([[0.0], np.cumsum(s)])       # sum of s before each split
@@ -54,9 +51,28 @@ def halves(scores: pd.DataFrame) -> pd.DataFrame:
     if agree[k] <= abs(total):
         k = len(s)
     first_left = before[k] >= 0
+    after = np.arange(len(s)) >= k
+    return after, np.where(after, not first_left, first_left)
+
+
+def halves(scores: pd.DataFrame, extra_from: float | None = None) -> pd.DataFrame:
+    """Split the segments into halves at the side switch.
+
+    Adds `half` (1, 2, or 3 for extra time) and `a_left` (team "a" defends the
+    left goal). Teams switch sides at half-time and again at each of extra
+    time's halves, so segments starting at frame `extra_from` or later (extra
+    time) are split on their own: one more switch, at extra time's interval.
+    """
     out = scores.copy()
-    out["half"] = np.where(np.arange(len(s)) < k, 1, 2)
-    out["a_left"] = np.where(out["half"] == 1, first_left, not first_left)
+    extra = (out["first"] >= extra_from).to_numpy() if extra_from is not None else np.zeros(len(out), bool)
+    half = np.full(len(out), 3)
+    a_left = np.zeros(len(out), bool)
+    if (~extra).any():
+        after, a_left[~extra] = _switch(out[~extra])
+        half[~extra] = np.where(after, 2, 1)
+    if extra.any():
+        a_left[extra] = _switch(out[extra])[1]
+    out["half"], out["a_left"] = half, a_left
     return out
 
 

@@ -32,7 +32,7 @@ func seed(t *testing.T, extra ...string) string {
 	stmts := []string{
 		string(schema),
 		fmt.Sprintf("PRAGMA user_version = %d", store.SchemaVersion),
-		`INSERT INTO matches VALUES ('m1', 60, 900, 450, 5, '2026-12-05T20:00:00Z')`,
+		`INSERT INTO matches VALUES ('m1', 60, 900, 450, 5, '2026-12-05T20:00:00Z', NULL)`,
 		`INSERT INTO teams VALUES ('m1', 'a', 'home', 'AVI', 'Avispa Fukuoka', 'dark navy', 'CPU', '4-3-3', '4-2-1-3')`,
 		`INSERT INTO teams VALUES ('m1', 'b', 'away', 'UDI', 'Udinese', 'white', 'CPU', NULL, NULL)`,
 		`INSERT INTO phases VALUES ('m1', 'a', 0, 'out', '4-3-3', 120, 40, 30, 35, 800, 50)`,
@@ -110,18 +110,18 @@ func TestMatches(t *testing.T) {
 
 func TestMatchesResult(t *testing.T) {
 	srv := server(t,
-		// m2: Lucas ("a") away, 1-2 on the scoreboard, so a win.
-		`INSERT INTO matches VALUES ('m2', 60, 900, 450, 5, '2026-12-06T20:00:00Z')`,
+		// m2: Lucas ("a") away, 1-2 on the scoreboard after extra time, so a win.
+		`INSERT INTO matches VALUES ('m2', 60, 900, 450, 5, '2026-12-06T20:00:00Z', 700)`,
 		`INSERT INTO teams VALUES ('m2', 'a', 'away', 'BAR', 'Barcelona', 'cyan', 'Lucas', NULL, NULL)`,
 		`INSERT INTO teams VALUES ('m2', 'b', 'home', 'MUN', 'Manchester United', 'magenta', 'CPU', NULL, NULL)`,
 		`INSERT INTO game_screens VALUES ('m2', 'full', 971, 1, 2)`,
 		// m3: no full-time screen and the HUD only in the first half (a clip): no result.
-		`INSERT INTO matches VALUES ('m3', 60, 900, 450, 5, '2026-12-06T21:00:00Z')`,
+		`INSERT INTO matches VALUES ('m3', 60, 900, 450, 5, '2026-12-06T21:00:00Z', NULL)`,
 		`INSERT INTO teams VALUES ('m3', 'a', 'home', 'BAR', 'Barcelona', 'cyan', 'Lucas', NULL, NULL)`,
 		`INSERT INTO teams VALUES ('m3', 'b', 'away', 'BAR', 'Barcelona', 'white', 'jogador', NULL, NULL)`,
 		`INSERT INTO clock VALUES ('m3', 70, 600, 1, 0)`,
 		// m4: no full-time screen (the opponent quit at 88'), Lucas away: the last HUD read, 0-2.
-		`INSERT INTO matches VALUES ('m4', 60, 900, 450, 5, '2026-12-06T22:00:00Z')`,
+		`INSERT INTO matches VALUES ('m4', 60, 900, 450, 5, '2026-12-06T22:00:00Z', NULL)`,
 		`INSERT INTO teams VALUES ('m4', 'a', 'away', 'FSO', 'f Society', 'cyan', 'Lucas', NULL, NULL)`,
 		`INSERT INTO teams VALUES ('m4', 'b', 'home', 'NEY', 'Faz Neymar', 'white', 'adversário', NULL, NULL)`,
 		`INSERT INTO game_screens VALUES ('m4', 'half', 528, 0, 1)`,
@@ -142,11 +142,14 @@ func TestMatchesResult(t *testing.T) {
 			res[m.ID] = *m.Result
 		}
 		res[m.ID] += "/" + m.ScoreSource
+		if m.ExtraTime {
+			res[m.ID] += "+et"
+		}
 		if m.HomeGoals != nil {
 			res[m.ID] += fmt.Sprintf(" %d-%d", *m.HomeGoals, *m.AwayGoals)
 		}
 	}
-	want := map[string]string{"m4": "win/hud 0-2", "m3": "nil/", "m2": "win/game 1-2", "m1": "win/game 4-0"}
+	want := map[string]string{"m4": "win/hud 0-2", "m3": "nil/", "m2": "win/game+et 1-2", "m1": "win/game 4-0"}
 	if fmt.Sprint(ids) != "[m4 m3 m2 m1]" || fmt.Sprint(res) != fmt.Sprint(want) {
 		t.Fatalf("order %v, results %v, want [m4 m3 m2 m1] and %v", ids, res, want)
 	}
@@ -183,7 +186,7 @@ func TestReport(t *testing.T) {
 	srv := server(t)
 	var got store.Report
 	get(t, srv.URL+"/api/matches/m1", 200, &got)
-	if got.Match.Half2StartS == nil || *got.Match.Half2StartS != 450 {
+	if got.Match.Half2StartS == nil || *got.Match.Half2StartS != 450 || got.Match.ExtraStartS != nil {
 		t.Fatalf("match = %+v", got.Match)
 	}
 	if len(got.Phases) != 1 || got.Phases[0].Formation != "4-3-3" || got.Phases[0].LineHeight != 40 {
@@ -206,6 +209,11 @@ func TestHeatmaps(t *testing.T) {
 		t.Fatalf("heatmaps = %+v", got)
 	}
 	get(t, srv.URL+"/api/matches/m1/heatmaps?team=c&half=0&phase=out", 400, nil)
+	get(t, srv.URL+"/api/matches/m1/heatmaps?team=a&half=4&phase=out", 400, nil)
+	get(t, srv.URL+"/api/matches/m1/heatmaps?team=a&half=3&phase=out", 200, &got) // extra time; none stored here
+	if len(got) != 0 {
+		t.Fatalf("extra time heatmaps = %+v", got)
+	}
 }
 
 func TestSPAFallback(t *testing.T) {
@@ -234,11 +242,11 @@ func TestOpenRejectsOtherSchemaVersion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec("PRAGMA user_version = 7; CREATE TABLE x (a INT)"); err != nil {
+	if _, err := db.Exec("PRAGMA user_version = 6; CREATE TABLE x (a INT)"); err != nil {
 		t.Fatal(err)
 	}
 	db.Close()
 	if _, err := store.Open(t.Context(), path); err == nil {
-		t.Fatal("Open accepted schema version 7")
+		t.Fatal("Open accepted schema version 6")
 	}
 }

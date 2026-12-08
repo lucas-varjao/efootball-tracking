@@ -13,7 +13,7 @@
     type EventGroup,
   } from './eventData';
   import EventTimeline from './EventTimeline.svelte';
-  import { HALF_LABEL } from './format';
+  import { HALF_LABEL, halvesOf, periodMarks } from './format';
   import ReplayPlayer from './ReplayPlayer.svelte';
 
   let { rep }: { rep: Report } = $props();
@@ -26,7 +26,6 @@
   let shown = $derived(filterEvents(events, { team, half, groups }));
   let names = $derived(playerNames(rep.lineups));
   let bands = $derived(stripBands(rep));
-  const halves: Half[] = [0, 1, 2];
 
   function toggle(g: EventGroup) {
     const next = new Set(groups);
@@ -78,7 +77,7 @@
     {/each}
   </div>
   <div class="seg" role="group" aria-label="Tempo dos eventos">
-    {#each halves as h (h)}
+    {#each halvesOf(rep.match) as h (h)}
       <button aria-pressed={half === h} onclick={() => (half = h)}>{HALF_LABEL[h]}</button>
     {/each}
   </div>
@@ -91,7 +90,7 @@
   <EventTimeline
     events={shown}
     duration={rep.match.duration_s}
-    half2={rep.match.half2_start_s}
+    marks={periodMarks(rep.match)}
     {bands}
     teams={rep.teams}
     clock={rep.clock}

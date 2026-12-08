@@ -21,7 +21,7 @@
   {#each rows as r (r.half)}
     {@const known = r.a_s + r.b_s}
     {@const a = known ? r.a_s / known : 0.5}
-    {@const g = r.half === 2 ? null : gamePossession(screenFor(r.half), teams, 'a')}
+    {@const g = r.half <= 1 ? gamePossession(screenFor(r.half), teams, 'a') : null}
     <div class="row">
       <span class="label muted">{HALF_LABEL[r.half]}</span>
       <span class="num val">{code('a')} {pct(a)}</span>

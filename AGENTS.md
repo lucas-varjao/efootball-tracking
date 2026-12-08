@@ -39,6 +39,7 @@ See `README.md` (Portuguese) for the approach and roadmap.
     by interpolation); restarts after each radar gap (replays, cut-scenes).
   - `phases.py`: which goal each team defends (goalkeeper side), halves (the
     side switch), possession (nearest player to the ball, with hysteresis).
+    Extra time (see "Extra time" below) is half 3 and has its own side switch.
   - `formation.py`: roles per frame (Bialkowski-style), formation names.
   - `metrics.py`: block metrics and heatmaps; `report.py` puts it together.
   - `states.py`: dead ball (a stoppage until the restart is taken: ball still
@@ -61,17 +62,20 @@ See `README.md` (Portuguese) for the approach and roadmap.
     the game's, per radar team) in `quality`. `efb-match events-check <id>`
     (`events_check.py`) prints, from a stored match, the detected passes,
     completed passes and possession against the stats screens per team and
-    half (half 2 = full-time minus half-time).
+    half (half 2 = full-time minus half-time, extra time included).
   - `store.py` + `schema.sql`: the SQLite report store `data/efb.sqlite`
     (STRICT tables; a match is replaced whole). New tables come from
     `CREATE ... IF NOT EXISTS`; a column added to an existing table also goes
-    in `store.ADDED_COLUMNS`, which `connect` adds to older files. Since version 4 it also holds
+    in `store.ADDED_COLUMNS`, which `connect` adds to older files. A changed
+    CHECK needs the table rebuilt: `connect` does it for the tables it lists
+    (`store.HALF_TABLES`, version 7), keeping their rows. Since version 4 it also holds
     `clock`, `sequences`, `events`, `team_metrics` and `frames` (tracks at
     10 Hz in team "a"'s frame, players by role as int16 decimetres in a
     BLOB). `recordings.py` reads `recordings.toml`.
   - `gamestats.py`: the game's own half-time / full-time stats screens, found
     among keyframes (yellow background) and read by OCR (RapidOCR, ONNX on
-    CPU, ~45 s per match, cached in `data/stats/<id>.json`). Score and the
+    CPU, ~45 s per match, every read cached in `data/stats/<id>.json`, one
+    per moment picked by `gamestats.pick`). Score and the
     game's possession, shots, passes... `efb-match build` stores them and
     records `possession_error_half` / `possession_error_full` (estimate minus
     game, points) in `quality`: the automatic check of the possession estimate.
@@ -253,6 +257,29 @@ uv run efb-match build <id>         # report again from the extracted positions 
   analysis do not change with who controls the team.
 - Labels use at most 4 outfield lines; `formation.LINE_PENALTY` was tuned with
   `data/explore/lines.py`.
+
+## Extra time
+
+Seen on one match so far (2026-12-08_00-19-47, 1 x 1 after 90', 2 x 4 after
+120'); no penalty shoot-out recorded yet.
+
+- The game shows "Fim de jogo" after 90' as well as after 120', and
+  "Intervalo" between extra time's halves. `gamestats.pick` takes the
+  "Intervalo" before the first "Fim de jogo" and the last "Fim de jogo"; the
+  other two screens are not stored.
+- The HUD clock restarts at 90:00 and at 105:00 (`hud.PERIOD_STARTS_S`), after
+  stoppage time as at 45:00.
+- Teams switch sides again at extra time's start and at its interval. The
+  report splits the radar segments at the end of normal time
+  (`match_cli.extra_from`: the clock's restart at 90:00, else the first of two
+  "Fim de jogo" screens) and finds one side switch in each part. Extra time,
+  both its halves, is half 3 ("Prorrogação" in the dashboard) and
+  `matches.extra_start_s` says where it starts.
+- The stats screens have nothing for extra time alone: the possession and
+  passes checks compare half 1 and the whole match, and `events-check`'s half
+  2 is the second half and extra time together.
+- The dashboard's game minutes take the period from the clock reads (the first
+  read after the last restart), so stoppage shows as 105+1' and 120+2'.
 
 ## Lineup screens (`lineup.py`)
 

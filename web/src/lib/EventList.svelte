@@ -48,7 +48,7 @@
           onclick={() => onpick(ev)}
         >
           <span class="when">
-            <strong class="num">{whenLabel(clock, ev.t_s, ev.half)}</strong>
+            <strong class="num">{whenLabel(clock, ev.t_s)}</strong>
             <span class="muted num rec">{mmss(ev.t_s)}</span>
           </span>
           <span class="team"><span class="swatch" style:background={teamColour(ev.team)}></span>{code(ev.team)}</span>

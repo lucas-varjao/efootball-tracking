@@ -87,10 +87,50 @@ VIDEO = Path("data/raw/2026-12-05_15-50-45.mp4")
 
 @pytest.mark.skipif(not VIDEO.exists(), reason="recording not present")
 def test_reads_both_screens_of_the_full_match():
-    screens = gs.find(str(VIDEO))
+    screens = gs.pick(gs.find(str(VIDEO)))
     assert [(s.moment, s.home_goals, s.away_goals) for s in screens] == [("half", 2, 0), ("full", 4, 0)]
     half, full = screens
     assert half.value(gs.POSSESSION) == (51, 49)
     assert full.value(gs.POSSESSION) == (53, 47)
     assert len(half.stats) == len(full.stats) == 13
     assert ("Passes", 150, 141) in full.stats
+
+
+def _screen(moment, t, home, away, n=13):
+    return gs.Screen(moment, t, home, away, [(f"s{i}", 0, 0) for i in range(n)])
+
+
+def test_pick_one_screen_per_moment_the_most_complete():
+    screens = [_screen("half", 518, 1, 0, 12), _screen("half", 564, 1, 0, 13), _screen("full", 1000, 2, 0)]
+    assert [(s.moment, s.t) for s in gs.pick(screens)] == [("half", 564), ("full", 1000)]
+
+
+def test_pick_with_extra_time():
+    # 2026-12-08_00-19-47: half-time, "Fim de jogo" after 90', extra time's interval, the real full time.
+    screens = [_screen("half", 518.2, 0, None, 12), _screen("half", 564.2, 0, 1, 12),
+               _screen("full", 920.2, 1, 1), _screen("half", 1160.3, 1, 3), _screen("half", 1164.3, 1, 3),
+               _screen("full", 1361.3, 2, 4), _screen("full", 1363.3, 2, 4)]
+    assert [(s.moment, s.t, s.home_goals, s.away_goals) for s in gs.pick(screens)] == \
+        [("half", 564.2, 0, 1), ("full", 1361.3, 2, 4)]
+    assert gs.normal_time_end(screens) == 920.2
+
+
+def test_pick_without_screens():
+    assert gs.pick([]) == []
+    assert [s.moment for s in gs.pick([_screen("full", 900, 1, 1)])] == ["full"]
+
+
+def test_no_extra_time_with_one_full_time_screen():
+    screens = [_screen("half", 500, 0, 0), _screen("full", 900, 1, 1), _screen("full", 930, 1, 1)]
+    assert gs.normal_time_end(screens) is None
+    assert gs.normal_time_end([]) is None
+
+
+def test_old_cache_is_read_again(tmp_path, monkeypatch):
+    monkeypatch.setattr(gs, "CACHE_DIR", tmp_path)
+    (tmp_path / "x.json").write_text("[]")
+    found = [_screen("full", 920, 1, 1), _screen("full", 1361, 2, 4)]
+    monkeypatch.setattr(gs, "find", lambda video: found)
+    assert [s.t for s in gs.for_video("raw/x.mp4")] == [920, 1361]
+    monkeypatch.setattr(gs, "find", lambda video: pytest.fail("cache not used"))
+    assert [(s.t, s.stats[0]) for s in gs.for_video("raw/x.mp4")] == [(920, ("s0", 0, 0)), (1361, ("s0", 0, 0))]

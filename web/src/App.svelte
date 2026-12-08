@@ -27,7 +27,15 @@
   import PossessionBar from './lib/PossessionBar.svelte';
   import Quality from './lib/Quality.svelte';
   import Timeline from './lib/Timeline.svelte';
-  import { HALF_LABEL, METRIC_LABEL, PHASE_LABEL, teamColour, type MetricKey } from './lib/format';
+  import {
+    HALF_LABEL,
+    METRIC_LABEL,
+    PHASE_LABEL,
+    halvesOf,
+    periodMarks,
+    teamColour,
+    type MetricKey,
+  } from './lib/format';
 
   // The list is replaced in place when a processing ends, so an open page keeps its state.
   let list = $state<MatchSummary[] | null>(null);
@@ -60,7 +68,8 @@
     return { view: sub === 'ficha' ? 'sheet' : 'report', id };
   }
   let route = $state(parseHash());
-  let half = $state<Half>(0);
+  // The half picked in the filters; a match without it (extra time) shows the whole match.
+  let pickedHalf = $state<Half>(0);
   let phase = $state<Phase>('all');
   let focus = $state<{ team: TeamKey; role: number | null }>({ team: 'a', role: null });
   let metric = $state<MetricKey | 'possession'>('line_height');
@@ -88,7 +97,6 @@
         if (p.role !== null) m.set(`${l.team}-${p.role}`, { name: p.name, image: p.image && mediaUrl(p.image) });
     return m;
   }
-  const halves: Half[] = [0, 1, 2];
   const phasesList: Phase[] = ['all', 'in', 'out'];
   const metrics: (MetricKey | 'possession')[] = ['line_height', 'length', 'width', 'area', 'possession'];
 </script>
@@ -142,6 +150,7 @@
           <p class="muted">Carregando relatório…</p>
         {:then rep}
           {@const teamName = (k: TeamKey) => rep.teams.find((t) => t.team === k)!}
+          {@const half = halvesOf(rep.match).includes(pickedHalf) ? pickedHalf : 0}
           {#if job && (job.notes.length || job.state === 'queued' || job.state === 'running')}
             <section class="card notes">
               {#if job.state === 'queued' || job.state === 'running'}
@@ -211,8 +220,8 @@
 
           <div class="filters">
             <div class="seg" role="group" aria-label="Tempo">
-              {#each halves as h (h)}
-                <button aria-pressed={half === h} onclick={() => (half = h)}>{HALF_LABEL[h]}</button>
+              {#each halvesOf(rep.match) as h (h)}
+                <button aria-pressed={half === h} onclick={() => (pickedHalf = h)}>{HALF_LABEL[h]}</button>
               {/each}
             </div>
             <div class="seg" role="group" aria-label="Fase">
@@ -227,7 +236,7 @@
               <h2>Formação média</h2>
               <p class="muted small">
                 Posição média de cada função ({PHASE_LABEL[phase].toLowerCase()}, {HALF_LABEL[half].toLowerCase()}).
-                {teamName('a').code} ataca → e {teamName('b').code} ataca ←, nos dois tempos. Clique numa função
+                {teamName('a').code} ataca → e {teamName('b').code} ataca ←, {rep.match.extra_start_s === null ? 'nos dois tempos' : 'em todos os tempos'}. Clique numa função
                 para ver o mapa de calor dela.
               </p>
               <div class="filters inner">
@@ -305,7 +314,7 @@
                 <span><span class="swatch" style:background={teamColour(t.team)}></span>{t.name}</span>
               {/each}
             </div>
-            <Timeline windows={rep.windows} teams={rep.teams} half2={rep.match.half2_start_s} {metric} />
+            <Timeline windows={rep.windows} teams={rep.teams} marks={periodMarks(rep.match)} {metric} />
           </section>
 
           <section class="card">

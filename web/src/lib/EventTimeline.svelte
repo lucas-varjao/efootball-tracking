@@ -7,7 +7,8 @@
   interface Props {
     events: MatchEvent[]; // the filtered ones
     duration: number;
-    half2: number | null;
+    /** Where later periods start (format.periodMarks). */
+    marks: { t: number; label: string }[];
     bands: Band[];
     teams: Team[];
     clock: ClockRead[];
@@ -16,7 +17,7 @@
     cursor: number | null;
     onpick: (ev: MatchEvent) => void;
   }
-  let { events, duration, half2, bands, teams, clock, selected, cursor, onpick }: Props = $props();
+  let { events, duration, marks, bands, teams, clock, selected, cursor, onpick }: Props = $props();
 
   const H = 76;
   const pad = { l: 12, r: 12 };
@@ -75,10 +76,10 @@
     {#each xTicks as t (t)}
       <text x={x(t)} y={H - 2} text-anchor="middle" class="tick">{mmss(t)}</text>
     {/each}
-    {#if half2 !== null}
-      <line x1={x(half2)} x2={x(half2)} y1="4" y2={AXIS_Y - 8} class="half" />
-      <text x={x(half2) + 4} y="12" class="tick label">2º tempo</text>
-    {/if}
+    {#each marks as m (m.label)}
+      <line x1={x(m.t)} x2={x(m.t)} y1="4" y2={AXIS_Y - 8} class="half" />
+      <text x={x(m.t) + 4} y="12" class="tick label">{m.label}</text>
+    {/each}
     {#each events as ev (ev.idx)}
       {#if ev.type === 'goal'}
         <circle cx={x(ev.t_s)} cy={lane[ev.team]} r="6" fill={teamColour(ev.team)} stroke="#fff" stroke-width="2" />
@@ -106,7 +107,7 @@
   </svg>
   {#if hover}
     <div class="tooltip" style:left="{Math.min(x(hover.t_s) + 12, width - 200)}px" style:top="{lane[hover.team] + 14}px">
-      <strong class="num">{whenLabel(clock, hover.t_s, hover.half)}</strong>
+      <strong class="num">{whenLabel(clock, hover.t_s)}</strong>
       <span class="swatch" style:background={teamColour(hover.team)}></span>{code(hover.team)} · {EVENT_LABEL[hover.type]}
     </div>
   {/if}

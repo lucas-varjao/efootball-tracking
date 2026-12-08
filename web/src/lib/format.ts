@@ -4,7 +4,19 @@ export const PITCH = { w: 105, h: 68 };
 
 export const teamColour = (t: TeamKey) => (t === 'a' ? 'var(--team-a)' : 'var(--team-b)');
 
-export const HALF_LABEL: Record<Half, string> = { 0: 'Jogo todo', 1: '1º tempo', 2: '2º tempo' };
+export const HALF_LABEL: Record<Half, string> = { 0: 'Jogo todo', 1: '1º tempo', 2: '2º tempo', 3: 'Prorrogação' };
+
+/** The halves a match has, for the half filters: extra time only when it was played. */
+export const halvesOf = (match: { extra_start_s: number | null }): Half[] =>
+  match.extra_start_s === null ? [0, 1, 2] : [0, 1, 2, 3];
+
+/** Where the second half and extra time start on a recording timeline. */
+export const periodMarks = (match: { half2_start_s: number | null; extra_start_s: number | null }) =>
+  [
+    { t: match.half2_start_s, label: HALF_LABEL[2] },
+    { t: match.extra_start_s, label: HALF_LABEL[3] },
+  ].filter((m): m is { t: number; label: string } => m.t !== null);
+
 export const PHASE_LABEL: Record<Phase, string> = {
   all: 'Tudo',
   in: 'Com a bola',

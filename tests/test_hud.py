@@ -149,6 +149,18 @@ def test_clean_second_half_restarts_at_45_after_stoppage_time():
     assert drops == [(first[-1].game_s, 2700.0)]
 
 
+def test_clean_extra_time_restarts_at_90_and_105():
+    first = run(0, 2500, 40)                              # 41:40 -> 47:31
+    second = run(110, 2700, 340)                          # 45:00 -> 95:51: stoppage past 90:00
+    et1 = run(500, 5400, 110)                             # 90:00 -> 106:21
+    et2 = run(660, 6300, 100)                             # 105:00 -> 119:51
+    reads = first + second + et1 + et2
+    out = hud.clean(reads)
+    assert [r.t for r in out] == [r.t for r in reads]
+    drops = [b.game_s for a, b in pairwise(out) if b.game_s < a.game_s]
+    assert drops == [2700.0, 5400.0, 6300.0]
+
+
 def test_clean_drops_a_lone_restart_read_in_the_second_half():
     reads = run(0, 2700, 40) + run(40, 3060, 30)
     reads[50] = Read(reads[50].t, 2700.0, 0, 0)           # "45:00" read on a late keyframe
@@ -361,3 +373,11 @@ def test_a_goal_on_the_last_score_read_is_kept():
 def test_a_misread_last_score_two_goals_up_is_dropped():
     reads = [Read(float(t), 9.0 * t, 0, 0) for t in range(20)] + [Read(20.0, 180.0, 2, 0)]
     assert hud.goals(hud.clean(reads)) == []
+
+
+def test_normal_time_end_is_the_last_read_before_the_restart_at_90():
+    second = run(110, 2700, 340)                          # 45:00 -> 95:51
+    et1 = run(500, 5400, 110)
+    reads = hud.clean(run(0, 2500, 40) + second + et1)
+    assert hud.normal_time_end(reads) == second[-1].t
+    assert hud.normal_time_end(hud.clean(run(0, 2500, 40) + second)) is None

@@ -20,6 +20,7 @@ export const STAGE_LABEL: Record<string, string> = {
   radar: 'extraindo o radar do vídeo',
   tracking: 'analisando os movimentos',
   telas: 'lendo as telas do jogo',
+  analise: 'montando a análise tática',
   gravando: 'gravando o relatório',
 };
 

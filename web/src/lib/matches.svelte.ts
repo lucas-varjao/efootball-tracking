@@ -46,6 +46,9 @@ export const HUD_SCORE_NOTE =
   'Sem a tela de fim de jogo (desistência ou gravação cortada): placar do HUD no fim da gravação. ' +
   'Numa desistência o placar oficial pode ser outro (3 x 0).';
 
+/** The score of a match that went to extra time (MatchSummary.extra_time). */
+export const EXTRA_TIME_NOTE = 'Placar depois da prorrogação';
+
 /** "BAR 2 x 1 MUN", home first as on the scoreboard. */
 export function scoreLine(m: MatchSummary): string {
   const [h, a] = [side(m, 'home')?.code ?? '?', side(m, 'away')?.code ?? '?'];

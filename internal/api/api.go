@@ -73,8 +73,8 @@ func (s *Server) heatmaps(w http.ResponseWriter, r *http.Request) {
 	team, phase := q.Get("team"), q.Get("phase")
 	half, err := strconv.Atoi(q.Get("half"))
 	if (team != "a" && team != "b") || (phase != "all" && phase != "in" && phase != "out") ||
-		err != nil || half < 0 || half > 2 {
-		http.Error(w, "want team=a|b, half=0|1|2, phase=all|in|out", http.StatusBadRequest)
+		err != nil || half < 0 || half > 3 {
+		http.Error(w, "want team=a|b, half=0|1|2|3, phase=all|in|out", http.StatusBadRequest)
 		return
 	}
 	h, err := s.store.Heatmaps(r.Context(), r.PathValue("id"), team, half, phase)

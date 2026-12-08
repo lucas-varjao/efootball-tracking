@@ -31,7 +31,7 @@
     const i = frames.findIndex((f) => f.t_s >= event.t_s);
     return i < 0 ? frames.length - 1 : i;
   });
-  let minute = $derived(gameMinute(clock, shown.t_s, shown.half));
+  let minute = $derived(gameMinute(clock, shown.t_s));
 
   function seek(p: number) {
     pos = Math.min(Math.max(0, p), last);
