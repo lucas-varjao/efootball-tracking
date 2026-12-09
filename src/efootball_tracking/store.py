@@ -23,7 +23,7 @@ from .recordings import Recording
 from .report import Report
 
 DB = Path("data/efb.sqlite")
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 
 SCHEMA = (Path(__file__).parent / "schema.sql").read_text()
 # Columns schema.sql has that a file from before their version lacks: (table, column, declaration).
@@ -152,6 +152,13 @@ def _save_v4(con: sqlite3.Connection, match_id: str, rep: Report, clock: Sequenc
     con.executemany("INSERT INTO team_metrics VALUES (?, ?, ?, ?, ?, ?)", [
         (match_id, m.team, int(m.half), m.phase, m.metric, float(m.value))
         for m in rep.team_metrics.itertuples() if not math.isnan(m.value)])
+    sh = rep.shots.sort_values("t_s", kind="stable")
+    con.executemany("INSERT INTO shots VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", [
+        (match_id, i, float(s.t_s), int(s.half), _opt(s.seq), s.team, _opt(s.role), float(s.x), float(s.y),
+         _opt(s.end_x), _opt(s.end_y), s.outcome, float(s.xg)) for i, s in enumerate(sh.itertuples())])
+    con.executemany("INSERT INTO state_metrics VALUES (?, ?, ?, ?, ?, ?)", [
+        (match_id, m.team, m.state, m.phase, m.metric, float(m.value))
+        for m in rep.state_metrics.itertuples() if not math.isnan(m.value)])
     con.executemany("INSERT INTO frames VALUES (?, ?, ?, ?, ?, ?, ?, ?)", [
         (match_id, float(f.t_s), int(f.half), f.possession, int(f.dead), _opt(f.ball_x), _opt(f.ball_y),
          f.players) for f in rep.frames.itertuples()])

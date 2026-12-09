@@ -9,6 +9,7 @@
     type Report,
     type TeamKey,
   } from './lib/api';
+  import BaselineCard from './lib/BaselineCard.svelte';
   import CatalogPage from './lib/CatalogPage.svelte';
   import EventsCard from './lib/EventsCard.svelte';
   import TacticsCard from './lib/TacticsCard.svelte';
@@ -24,8 +25,10 @@
   import QueuePage from './lib/QueuePage.svelte';
   import { Queue } from './lib/queue.svelte';
   import PhaseTable from './lib/PhaseTable.svelte';
+  import PlayersCard from './lib/PlayersCard.svelte';
   import PossessionBar from './lib/PossessionBar.svelte';
   import Quality from './lib/Quality.svelte';
+  import ShotsCard from './lib/ShotsCard.svelte';
   import Timeline from './lib/Timeline.svelte';
   import {
     HALF_LABEL,
@@ -292,6 +295,8 @@
             <PhaseTable phases={rep.phases} teams={rep.teams} {half} />
           </section>
 
+          <BaselineCard {rep} />
+
           <TacticsCard {rep} {half} />
 
           <section class="card">
@@ -322,6 +327,10 @@
             <p class="muted small">Lances da bola detectados no radar e gols do placar; clique num lance para ver o replay.</p>
             <EventsCard {rep} />
           </section>
+
+          <ShotsCard {rep} />
+
+          <PlayersCard {rep} />
 
           {#if rep.game.length}
             <section class="card">

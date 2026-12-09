@@ -43,6 +43,9 @@ Contract (used by report/store; do not change the signatures):
   - sequences columns: seq, team, half, frame_start, frame_end, t_start,
     t_end, start_how, end_how, start_x, start_y, end_x, end_y, max_x, passes
     (values as in the `sequences` table of schema.sql).
+- `team_values(e, opp, s, rec_t)` -> {name in METRICS: value}: one team's
+  metrics from its events `e`, the opponent's `opp`, its sequences `s` and the
+  times of all its recoveries `rec_t` (gamestate.py reuses it on subsets).
 - `team_metrics(events, sequences, ctx)` -> DataFrame with columns team, half
   (0 = match, 1, 2, 3), phase ("all"), metric, value: one row per team, half and
   name in METRICS (NaN when undefined, e.g. accuracy without passes).
@@ -286,7 +289,7 @@ def detect(players: pd.DataFrame, ball: pd.DataFrame, poss: pd.DataFrame, dead: 
     return ev.reset_index(drop=True), pd.DataFrame(seqs, columns=SEQ_COLS)
 
 
-def _team_values(e: pd.DataFrame, opp: pd.DataFrame, s: pd.DataFrame, rec_t: np.ndarray) -> dict:
+def team_values(e: pd.DataFrame, opp: pd.DataFrame, s: pd.DataFrame, rec_t: np.ndarray) -> dict:
     kind = e["type"]
     passes = int(kind.isin(["pass", "pass_lost"]).sum())
     done = e[kind == "pass"]
@@ -325,7 +328,7 @@ def team_metrics(events: pd.DataFrame, sequences: pd.DataFrame, ctx: pd.DataFram
         for h in halves:
             e = events[events["half"] == h] if h else events
             s = sequences[sequences["half"] == h] if h else sequences
-            vals = _team_values(e[e["team"] == team], e[e["team"] != team], s[s["team"] == team], rec_t)
+            vals = team_values(e[e["team"] == team], e[e["team"] != team], s[s["team"] == team], rec_t)
             rows += [{"team": team, "half": h, "phase": "all", "metric": k, "value": float(v)}
                      for k, v in vals.items()]
     return pd.DataFrame(rows, columns=["team", "half", "phase", "metric", "value"])

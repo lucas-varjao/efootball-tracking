@@ -25,6 +25,7 @@ from . import (
     radar,
     recordings,
     report,
+    shots,
     store,
     track,
 )
@@ -83,20 +84,23 @@ def build(args: argparse.Namespace) -> None:
         t4 = time.monotonic()
         reads = hud.clean(hud.read(str(p["video"]), refresh=args.refresh_hud))
         timings["hud_s"] = time.monotonic() - t4
-    stage("analise")
-    t5 = time.monotonic()
-    rep = report.build(tr, fps, extra_from(all_screens, reads))
-    rep.quality.update(timings, tracking_s=t1 - t0, analysis_s=time.monotonic() - t5)
     found = _recording(args.id, screens, det, p["video"] if have_video else None, kickoff,
                        float(positions["t"].max()) if len(positions) else 0.0)
     rec = meta.apply(found.recording, meta.load_overrides(args.meta))
     for note in found.notes + _score_notes(screens, reads):
         print("@note", note, flush=True)
-    rep.quality.update(_possession_check(rec, rep, screens))
     goals = hud.goals(reads) if reads else []
+    team_of = {tm.side: k for k, tm in rec.teams.items()}
+    scored = [(_goal_moment(tr.ball, g.t), team_of[g.side]) for g in goals]
+    stage("analise")
+    t5 = time.monotonic()
+    rep = report.build(tr, fps, extra_from(all_screens, reads), scored)
+    rep.quality.update(timings, tracking_s=t1 - t0, analysis_s=time.monotonic() - t5)
+    rep.quality.update(_possession_check(rec, rep, screens))
     rep.events = pd.concat([rep.events, _goal_events(rec, rep, goals, tr.ball)], ignore_index=True)
     rep.quality.update(_hud_check(reads, goals, screens, rep))
     rep.quality.update(_passes_check(rec, rep, screens))
+    rep.quality.update(shots.check(rec, rep, screens))
     seen = _lineups(rec, rep, screens, det, p["video"], Path(args.media)) if det is not None else None
     stage("gravando")
     with closing(store.connect(Path(args.db))) as con:

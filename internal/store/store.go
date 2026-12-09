@@ -15,7 +15,7 @@ import (
 )
 
 // SchemaVersion is the PRAGMA user_version this code reads (store.SCHEMA_VERSION in Python).
-const SchemaVersion = 7
+const SchemaVersion = 8
 
 // ErrNotFound is returned for an unknown match id.
 var ErrNotFound = errors.New("match not found")
@@ -76,6 +76,8 @@ type MatchSummary struct {
 	Setup map[string]TeamSetup `json:"setup"`
 	// By team: shots on target from the full-time stats screen; nil without it.
 	ShotsOnTarget map[string]int `json:"shots_on_target"`
+	// Who team "b" (the opponent of team "a", Lucas's) was across matches; nil when not identified.
+	Opponent *Opponent `json:"opponent"`
 }
 
 // HUDScoreFrom is the game clock (s) the last HUD read must have reached to stand in
@@ -172,19 +174,21 @@ type Possession struct {
 }
 
 type Report struct {
-	Match       Match              `json:"match"`
-	Teams       []Team             `json:"teams"`
-	Phases      []Phase            `json:"phases"`
-	Roles       []Role             `json:"roles"`
-	Windows     []Window           `json:"windows"`
-	Possession  []Possession       `json:"possession"`
-	Quality     map[string]float64 `json:"quality"`
-	Game        []GameScreen       `json:"game"`
-	Lineups     Lineups            `json:"lineups"`
-	Clock       []ClockRead        `json:"clock"`
-	Sequences   []Sequence         `json:"sequences"`
-	Events      []MatchEvent       `json:"events"`
-	TeamMetrics []TeamMetric       `json:"team_metrics"`
+	Match        Match              `json:"match"`
+	Teams        []Team             `json:"teams"`
+	Phases       []Phase            `json:"phases"`
+	Roles        []Role             `json:"roles"`
+	Windows      []Window           `json:"windows"`
+	Possession   []Possession       `json:"possession"`
+	Quality      map[string]float64 `json:"quality"`
+	Game         []GameScreen       `json:"game"`
+	Lineups      Lineups            `json:"lineups"`
+	Clock        []ClockRead        `json:"clock"`
+	Sequences    []Sequence         `json:"sequences"`
+	Events       []MatchEvent       `json:"events"`
+	TeamMetrics  []TeamMetric       `json:"team_metrics"`
+	Shots        []Shot             `json:"shots"`
+	StateMetrics []StateMetric      `json:"state_metrics"`
 }
 
 type Heatmap struct {
@@ -281,6 +285,15 @@ func (s *Store) Matches(ctx context.Context) ([]MatchSummary, error) {
 	if err := shotsOnTarget(ctx, tx, out); err != nil {
 		return nil, err
 	}
+	opp, err := opponents(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	for i := range out {
+		if o, ok := opp[out[i].ID]; ok {
+			out[i].Opponent = &o
+		}
+	}
 	return out, nil
 }
 
@@ -373,6 +386,12 @@ func (s *Store) Report(ctx context.Context, id string) (*Report, error) {
 		return nil, err
 	}
 	if r.TeamMetrics, err = teamMetrics(ctx, tx, id); err != nil {
+		return nil, err
+	}
+	if r.Shots, err = shots(ctx, tx, id); err != nil {
+		return nil, err
+	}
+	if r.StateMetrics, err = stateMetrics(ctx, tx, id); err != nil {
 		return nil, err
 	}
 	return r, nil
