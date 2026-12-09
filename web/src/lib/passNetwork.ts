@@ -1,5 +1,5 @@
 // Pass network of one team and half: players (report roles) at their mean position with the ball, linked by completed passes.
-import type { Half, MatchEvent, Report, Role, TeamKey } from './api';
+import type { Half, MatchEvent, Role, TeamKey } from './api';
 import { toPitch } from './format';
 
 export interface NetNode {
@@ -58,14 +58,6 @@ export function buildNetwork(events: MatchEvent[], roles: Role[], team: TeamKey,
   const placed = new Set(nodes.map((n) => n.role));
   const edges = [...pairs.values()].filter((e) => placed.has(e.lo) && placed.has(e.hi));
   return { nodes, edges, passes };
-}
-
-/** Player of each report role ("a-3"), from the lineup screen. */
-export function lineupNames(rep: Report): Map<string, string> {
-  const names = new Map<string, string>();
-  for (const l of rep.lineups.teams)
-    for (const p of l.players) if (p.role !== null) names.set(`${l.team}-${p.role}`, p.name);
-  return names;
 }
 
 // "Lamine Yamal" -> "Yamal", "Frenkie de Jong" -> "de Jong", "Neymar Jr" -> "Neymar".

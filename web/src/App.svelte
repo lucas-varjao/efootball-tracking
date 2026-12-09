@@ -217,7 +217,8 @@
             <section class="card">
               <h2>Escalações</h2>
               <p class="muted small">Lidas das telas do jogo antes do início (técnico, cartas, formação e estilo do time).</p>
-              <LineupsCard lineups={rep.lineups} teams={rep.teams} />
+              <LineupsCard lineups={rep.lineups} teams={rep.teams} substitutions={rep.substitutions}
+                incidents={rep.incidents} clock={rep.clock} />
             </section>
           {/if}
 

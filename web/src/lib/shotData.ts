@@ -1,5 +1,5 @@
 // Shots of a report: per-team totals and the game's own counts to check them against.
-import type { Half, Report, Shot, ShotOutcome, TeamKey } from './api';
+import type { GoalScorer, Half, Report, Shot, ShotOutcome, TeamKey } from './api';
 
 export const OUTCOME_LABEL: Record<ShotOutcome, string> = {
   goal: 'Gol',
@@ -18,7 +18,23 @@ export interface ShotTotals {
   game: { shots: number | null; onTarget: number | null } | null;
 }
 
-export const shotsIn = (shots: Shot[], half: Half) => (half === 0 ? shots : shots.filter((s) => s.half === half));
+/** A goal's shot is released at most this long before the goal (s), as shots.GOAL_LOOKBACK_S. */
+const GOAL_LOOKBACK_S = 15;
+
+/** The scorer the game showed for a goal shot: same team, the nearest goal at or after the release. */
+export function scorerOf(shot: Shot, scorers: GoalScorer[]): GoalScorer | null {
+  if (shot.outcome !== 'goal') return null;
+  let best: GoalScorer | null = null;
+  for (const g of scorers) {
+    if (g.team !== shot.team || g.t_s === null) continue;
+    const dt = g.t_s - shot.t_s;
+    if (dt < -1 || dt > GOAL_LOOKBACK_S) continue;
+    if (!best || Math.abs(dt) < Math.abs(best.t_s! - shot.t_s)) best = g;
+  }
+  return best;
+}
+
+export const shotsIn =(shots: Shot[], half: Half) => (half === 0 ? shots : shots.filter((s) => s.half === half));
 
 function gameStat(rep: Report, half: Half, team: TeamKey, name: string): number | null {
   const moment = half === 0 ? 'full' : half === 1 ? 'half' : null;

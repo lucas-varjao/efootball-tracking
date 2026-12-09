@@ -2,9 +2,9 @@
   import type { Half, Report, Shot, TeamKey } from './api';
   import { whenLabel } from './clock';
   import { HALF_LABEL, PITCH, fmt, teamColour, toPitch } from './format';
-  import { lineupNames } from './passNetwork';
   import PitchLines from './PitchLines.svelte';
-  import { OUTCOME_LABEL, shotTotals, shotsIn } from './shotData';
+  import { Roster } from './roster';
+  import { OUTCOME_LABEL, scorerOf, shotTotals, shotsIn } from './shotData';
 
   interface Props {
     rep: Report;
@@ -13,14 +13,17 @@
   let { rep, half }: Props = $props();
 
   const shots = $derived(shotsIn(rep.shots, half).toSorted((a, b) => a.t_s - b.t_s));
-  const names = $derived(lineupNames(rep));
+  // Who was on at the shot (a substitute after his entry); a goal names the scorer the game showed.
+  const roster = $derived(new Roster(rep.lineups, rep.substitutions));
   const totals = $derived(rep.teams.map((t) => ({ team: t, ...shotTotals(rep, t.team, half) })));
   let picked = $state<number | null>(null);
 
   // Marker radius grows with the chance (area ~ xG), so big chances stand out.
   const radius = (s: Shot) => 0.9 + 2.6 * Math.sqrt(s.xg);
   const at = (team: TeamKey, x: number, y: number) => toPitch(team, x, y);
-  const who = (s: Shot) => (s.role === null ? '' : (names.get(`${s.team}-${s.role}`) ?? `função ${s.role}`));
+  const who = (s: Shot) =>
+    scorerOf(s, rep.scorers)?.scorer ??
+    (s.role === null ? '' : (roster.playerAt(s.team, s.role, s.t_s) ?? `função ${s.role}`));
   const code = (t: TeamKey) => rep.teams.find((x) => x.team === t)?.code ?? t;
   const versus = (own: number, game: number | null | undefined) =>
     game === null || game === undefined ? '' : own === game ? ' ✓' : ` (jogo: ${game})`;
