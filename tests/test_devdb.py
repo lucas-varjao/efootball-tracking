@@ -1,4 +1,5 @@
 import json
+import re
 import sqlite3
 from itertools import pairwise
 
@@ -11,7 +12,7 @@ from efootball_tracking.metrics import HEAT_SHAPE
 
 TABLES = ["matches", "teams", "phases", "roles", "windows", "possession", "quality", "game_screens",
           "game_stats", "lineups", "lineup_players", "lineup_instructions",
-          "clock", "sequences", "events", "team_metrics", "shots", "state_metrics"]
+          "clock", "sequences", "events", "team_metrics", "shots", "state_metrics", "substitutions"]
 
 
 @pytest.fixture(scope="module")
@@ -57,7 +58,8 @@ def test_devdb_same_seed_same_matches(tmp_path):
                                 "ORDER BY 1, 2").fetchall()
                     + [con.execute(f"SELECT * FROM {t} ORDER BY 1, 2, 3").fetchall()
                        for t in ("clock", "sequences", "events", "team_metrics", "frames", "shots",
-                                 "state_metrics")])
+                                 "state_metrics", "substitutions", "incidents", "player_ratings",
+                                 "goal_scorers")])
     assert rows[0] == rows[1]
 
 
@@ -268,3 +270,53 @@ def test_devdb_state_metrics_follow_the_goals(con):
                          "(match_id, team, phase, metric) WHERE a.state = 'ahead' AND l.state = 'level' "
                          "AND metric = 'line_height' AND phase = 'out'").fetchone()[0]
     assert deeper is not None and deeper < 0
+
+
+def _game_s(minute: str) -> tuple[int, int]:
+    """The game-seconds range a minute mark covers: "29'" -> [1680, 1740), "45+2'" -> [2760, 2820)."""
+    m = re.fullmatch(r"(\d+)(?:\+(\d+))?'", minute)
+    assert m, minute
+    lo = (int(m[1]) - 1) * 60 if m[2] is None else int(m[1]) * 60 + (int(m[2]) - 1) * 60
+    return lo, lo + 60
+
+
+def test_devdb_screens_follow_the_match(con):
+    scorers_seen = ratings_seen = 0
+    for mid, in con.execute("SELECT id FROM matches"):
+        names = {t: {n: r for n, r in con.execute("SELECT name, role FROM lineup_players WHERE match_id = ? AND "
+                                                    "team = ?", (mid, t))} for t in "ab"}
+        on = {t: set(names[t]) for t in "ab"}
+        subs = con.execute("SELECT idx, t_s, game_s, team, player_out, player_in, role FROM substitutions "
+                           "WHERE match_id = ? ORDER BY idx", (mid,)).fetchall()
+        assert [s[0] for s in subs] == list(range(len(subs))) and all(a[1] <= b[1] for a, b in pairwise(subs))
+        for _, _, _, team, out, new, role in subs:
+            assert out in on[team] and new not in names[team] and role == names[team][out], (mid, out)
+            on[team] = on[team] - {out} | {new}
+            names[team][new] = role
+        for kind, team, player in con.execute("SELECT kind, team, player FROM incidents WHERE match_id = ?", (mid,)):
+            assert player in names[team], (mid, kind, player)
+        clock = np.array(con.execute("SELECT t_s, game_s FROM clock WHERE match_id = ? ORDER BY t_s", (mid,)).fetchall())
+        goals = set(con.execute("SELECT t_s, team FROM events WHERE match_id = ? AND type = 'goal'", (mid,)))
+        scorers = con.execute("SELECT idx, team, t_s, minute, scorer FROM goal_scorers WHERE match_id = ? "
+                              "ORDER BY idx", (mid,)).fetchall()
+        assert [s[0] for s in scorers] == list(range(len(scorers))) and len(scorers) <= len(goals)
+        assert all(a[2] <= b[2] for a, b in pairwise(scorers))
+        for _, team, t, minute, scorer in scorers:
+            lo, hi = _game_s(minute)
+            assert (t, team) in goals and scorer in names[team]
+            assert lo <= np.interp(t, clock[:, 0], clock[:, 1]) < hi, (mid, t, minute)
+        scorers_seen += len(scorers)
+        ratings = con.execute("SELECT team, idx, number, name, rating, motm FROM player_ratings WHERE match_id = ? "
+                              "ORDER BY team, idx", (mid,)).fetchall()
+        full = con.execute("SELECT 1 FROM game_screens WHERE match_id = ? AND moment = 'full'", (mid,)).fetchone()
+        if not full:
+            assert ratings == []
+            continue
+        ratings_seen += 1
+        for team in "ab":
+            rows = [r for r in ratings if r[0] == team]
+            assert [r[1] for r in rows] == list(range(1, len(rows) + 1)) and 11 <= len(rows) <= 13
+            assert all(r[3] in names[team] and 4.5 <= r[4] <= 9 and r[4] * 2 == int(r[4] * 2) for r in rows)
+        stars = [r for r in ratings if r[5]]
+        assert len(stars) == 1 and stars[0][4] == max(r[4] for r in ratings)
+    assert scorers_seen and ratings_seen
