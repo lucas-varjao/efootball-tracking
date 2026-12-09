@@ -328,7 +328,7 @@
             <EventsCard {rep} />
           </section>
 
-          <ShotsCard {rep} />
+          <ShotsCard {rep} {half} />
 
           <PlayersCard {rep} {half} />
 
