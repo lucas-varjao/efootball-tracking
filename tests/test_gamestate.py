@@ -40,8 +40,10 @@ def _events() -> tuple[pd.DataFrame, pd.DataFrame]:
     rows = [(10.0, "a", "pass", 10.0, 30.0), (20.0, "a", "pass", 10.0, 30.0), (30.0, "b", "pass", 50.0, 60.0),
             (120.0, "a", "pass_lost", 10.0, np.nan), (130.0, "b", "recovery", 60.0, np.nan)]
     ev = pd.DataFrame(rows, columns=["t", "team", "type", "x", "end_x"])
-    seqs = pd.DataFrame({"team": ["a", "b", "a"], "t_start": [5.0, 25.0, 110.0],
-                         "t_end": [15.0, 35.0, 125.0], "passes": [2, 1, 0]})
+    ev["seq"] = [0, 0, 1, 2, 3]
+    seqs = pd.DataFrame({"seq": [0, 1, 2], "team": ["a", "b", "a"], "t_start": [5.0, 25.0, 110.0],
+                         "t_end": [15.0, 35.0, 125.0], "passes": [2, 1, 0],
+                         "start_how": ["kickoff", "recovery", "pass_lost"]})
     return ev, seqs
 
 
