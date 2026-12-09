@@ -53,6 +53,16 @@ See `README.md` (Portuguese) for the approach and roadmap.
     gaps, pressure on the ball, players behind it, block height, space control
     (grid Voronoi), field tilt and lanes (`tactics.METRICS`). Both land in
     `team_metrics`; the dashboard's labels are in `web/src/lib/metricLabels.ts`.
+  - `shots.py`: shots (release toward the goal mouth from the final third,
+    outcome goal / saved / off / blocked, a simple xG from distance and
+    angle) into the `shots` table (version 8), and `shots_error_*` /
+    `shots_on_target_error_*` (detected minus the stats screen's "Chutes" /
+    "Chutes a gol", per radar team) in `quality`.
+  - `gamestate.py`: each team's score state (`ahead`, `level`, `behind`)
+    from the HUD goals, which `match_cli` passes to `report.build`, and the
+    whole-match metrics split by it into `state_metrics` (version 8): the
+    tactics and event metrics, the block metrics of `metrics.METRICS` and
+    `open_play_s`.
   - `hud.py`: game clock and score of the HUD scoreboard by OCR on keyframes
     (cached in `data/hud/<id>.json`; `--no-hud`, `--refresh-hud`). Cleaned
     reads go to `clock`, score changes become `goal` events.
@@ -119,7 +129,7 @@ See `README.md` (Portuguese) for the approach and roadmap.
   recordings, `make devdb` writes 300 made-up matches to `data/dev/efb.sqlite`
   (`devdb.py`: every table, one match in ten without a full-time score; the
   version 4 tables come from `devdb_tactics.py`, 10 Hz tracks only for the 3
-  newest matches; the clock runs into stoppage time in both halves, and radar
+  newest matches, `shots` and `state_metrics` from `devdb_v8.py`; the clock runs into stoppage time in both halves, and radar
   and HUD are off for 20-35 s after each goal, as on the recordings) and
   `make serve-dev` serves them on `127.0.0.1:8766` with processing off. The Go tests build their
   database from `src/efootball_tracking/schema.sql`: change the schema there and
@@ -127,7 +137,20 @@ See `README.md` (Portuguese) for the approach and roadmap.
   - `/media/` serves `data/media` (`-media`): card and coach crops.
   - `GET /api/matches/{id}/frames?from=&to=` serves the 10 Hz tracks of up to
     120 s (the replay of an event); the report JSON carries clock, sequences,
-    events and team_metrics.
+    events, team_metrics, shots and state_metrics.
+  - `GET /api/matches/{id}/baseline` (`store/baseline.go`): every whole-match
+    metric of both teams against the same team letter of the other matches
+    whose team "a" has the same `played_by` (range, rank) and against the
+    other matches with the same opponent; the analysis page's "Fora do
+    normal" card lists what falls outside or at the edge of the range.
+  - Lineups are mended at read time (`store/lineup.go`): a name that is
+    empty, very short or a fragment of what other matches read for the same
+    card takes that card's best read, and an empty position its most frequent
+    one. The stored rows and saved sheets are untouched; a sheet suggestion
+    gets the mended names.
+  - `store/opponents.go`: matches whose team "b" fielded mostly the same
+    cards (>= 8 shared, chained) are the same opponent; `GET /api/matches`
+    carries `opponent` {key, nth, total} and the list shows "2º de 3".
   - `internal/app`: the dashboard's own read-write database
     `data/efb-app.sqlite` (`-app`), separate from the report store, which
     stays Python-written and read-only for Go. It holds what Lucas types in:
@@ -166,6 +189,11 @@ See `README.md` (Portuguese) for the approach and roadmap.
     `def_formation` when fluid, team style name) comes from the saved
     sheet, else the lineup screens (`store/summary.go`), and
     `shots_on_target` from the full-time stats screen ("Chutes a gol").
+  - The analysis page also has a shots card (map, totals against the stats
+    screen, list), a score-state selector on the tactics metrics (whole
+    match: the stretches with team "a" ahead, level or behind) and a players
+    table (passes, receptions and where, losses by third, recoveries, shots)
+    computed in the browser from the report's events and shots.
   - Web routes: `#/<id>` (analysis), `#/<id>/ficha` (match sheet),
     `#/catalogo`, `#/fila` (processing).
   - `internal/worker` + the `jobs` and `corrections` tables (`app`): the

@@ -311,7 +311,9 @@ CREATE TABLE IF NOT EXISTS shots (
 
 -- Version 8: team metrics by score state (gamestate.py), whole match only. The
 -- state is this team's (ahead / level / behind) from the HUD goals; metric
--- names are team_metrics', plus open_play_s (phase 'all': open-play seconds in that state).
+-- names are team_metrics', the block metrics of metrics.METRICS (line_height,
+-- length, width, area, centroid_x; phases all / in / out) and open_play_s
+-- (phase 'all': open-play seconds in that state).
 CREATE TABLE IF NOT EXISTS state_metrics (
     match_id TEXT NOT NULL,
     team     TEXT NOT NULL,
