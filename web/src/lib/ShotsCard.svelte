@@ -16,13 +16,15 @@
   // Who was on at the shot (a substitute after his entry); a goal names the scorer the game showed.
   const roster = $derived(new Roster(rep.lineups, rep.substitutions));
   const totals = $derived(rep.teams.map((t) => ({ team: t, ...shotTotals(rep, t.team, half) })));
-  let picked = $state<number | null>(null);
+  let chosen = $state<number | null>(null);
+  // A shot picked in another half is not on the map: nothing is picked then.
+  const picked = $derived(shots.some((s) => s.idx === chosen) ? chosen : null);
 
   // Marker radius grows with the chance (area ~ xG), so big chances stand out.
   const radius = (s: Shot) => 0.9 + 2.6 * Math.sqrt(s.xg);
   const at = (team: TeamKey, x: number, y: number) => toPitch(team, x, y);
   const who = (s: Shot) =>
-    scorerOf(s, rep.scorers)?.scorer ??
+    scorerOf(s, rep.scorers)?.scorer ||
     (s.role === null ? '' : (roster.playerAt(s.team, s.role, s.t_s) ?? `função ${s.role}`));
   const code = (t: TeamKey) => rep.teams.find((x) => x.team === t)?.code ?? t;
   const versus = (own: number, game: number | null | undefined) =>
@@ -100,7 +102,7 @@
         <ul class="list">
           {#each shots as s (s.idx)}
             <li>
-              <button aria-current={picked === s.idx} onclick={() => (picked = picked === s.idx ? null : s.idx)}>
+              <button aria-current={picked === s.idx} onclick={() => (chosen = picked === s.idx ? null : s.idx)}>
                 <span class="when num">{whenLabel(rep.clock, s.t_s)}</span>
                 <span class="swatch" style:background={teamColour(s.team)}></span>
                 <span class="code">{code(s.team)}</span>

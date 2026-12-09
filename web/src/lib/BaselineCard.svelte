@@ -16,6 +16,7 @@
     const id = rep.match.id;
     let current = true;
     load = { kind: 'loading' };
+    expanded = {};
     getBaseline(id).then(
       (baseline) => current && (load = { kind: 'ready', baseline }),
       (e) => current && (load = { kind: 'error', message: e instanceof Error ? e.message : String(e) }),
@@ -81,7 +82,11 @@
               {/each}
             </ul>
             {#if items.length > SHOWN}
-              <button class="link" onclick={() => (expanded[team.team] = !expanded[team.team])}>
+              <button
+                type="button"
+                class="link"
+                aria-expanded={!!expanded[team.team]}
+                onclick={() => (expanded[team.team] = !expanded[team.team])}>
                 {expanded[team.team] ? 'ver menos' : `ver todas (${items.length})`}
               </button>
             {/if}

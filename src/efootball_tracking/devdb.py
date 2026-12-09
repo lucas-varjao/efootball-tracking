@@ -29,7 +29,7 @@ OPPONENTS = ["CPU", "CPU", "CPU", "Ana", "Pedro", "jogador"]
 FORMATIONS = ["4-3-3", "4-2-3-1", "4-4-2", "3-5-2", "4-1-2-3", "4-2-1-3", "5-3-2"]
 STYLES = ["Posse de bola", "Contra-ataque rápido", "Contra-ataque", "Por fora", "Passe longo"]
 INSTRUCTIONS = ["Defensivo", "Marcação pressão", "Marcação individual", "Contra-ataque", "Desligado"]
-STATS = ["Posse de bola", "Finalizações", "Chutes a gol", "Faltas", "Impedimentos", "Escanteios",
+STATS = ["Posse de bola", "Chutes", "Chutes a gol", "Faltas", "Impedimentos", "Escanteios",
          "Cobranças de falta", "Passes", "Passes certos", "Cruzamentos", "Interceptações",
          "Desarmes", "Defesas"]
 NAMES = ["Silva", "Santos", "Oliveira", "Souza", "Pereira", "Costa", "Rodrigues", "Almeida",

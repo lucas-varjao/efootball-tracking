@@ -55,6 +55,9 @@ export function unusual(row: BaselineRow): Unusual | null {
   // Every other match has the same value as this one: nothing stands out.
   if (range.max === range.min && v === range.min) return null;
   if (!record && !edge) return null;
+  // Tied with the other matches' lowest or highest: rank (share strictly below) would mark
+  // a tie at the bottom and not one at the top, and a tie does not stand out anyway.
+  if (!record && (v === range.min || v === range.max)) return null;
   const side: Side = v > range.max ? 'high' : v < range.min ? 'low' : range.rank >= 0.5 ? 'high' : 'low';
   const spread = range.max - range.min || Math.abs(range.mean) || 1;
   const outside = v > range.max ? v - range.max : v < range.min ? range.min - v : 0;

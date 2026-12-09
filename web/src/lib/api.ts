@@ -433,7 +433,7 @@ export const putCorrections = (id: string, c: Corrections) => call<Corrections>(
 
 export const listMatches = () => get<MatchSummary[]>('/api/matches');
 export const getReport = (id: string) => get<Report>(`/api/matches/${encodeURIComponent(id)}`);
-export const getBaseline = (id: string) => get<Baseline>(`/api/matches/${encodeURIComponent(id)}/baseline`);
+export const getBaseline = (id: string) => get<Baseline>(matchPath(id, 'baseline'));
 export const getFrames = (id: string, from: number, to: number) =>
   get<Frames>(`${matchPath(id, 'frames')}?from=${from}&to=${to}`);
 export const getHeatmaps = (id: string, team: TeamKey, half: Half, phase: Phase) =>

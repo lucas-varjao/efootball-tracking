@@ -102,7 +102,9 @@ export function playerStats(rep: Report, team: TeamKey, half: Half): PlayerRow[]
         if (e.x !== null && e.end_x !== null && e.end_x - e.x >= PROGRESSIVE_M && e.end_x > 52.5) r.progressive++;
         if (e.to_role !== null && e.end_x !== null) {
           const catcher = row(e.to_role, e.t_s);
-          receivedX.set(catcher, [...(receivedX.get(catcher) ?? []), e.end_x]);
+          const xs = receivedX.get(catcher);
+          if (xs) xs.push(e.end_x);
+          else receivedX.set(catcher, [e.end_x]);
         }
         break;
       case 'pass_lost':
@@ -130,7 +132,9 @@ export function playerStats(rep: Report, team: TeamKey, half: Half): PlayerRow[]
   // Whoever was on the pitch in the half is listed; a substitute with nothing in a half is left out of it.
   return [...rows.values()].filter((r) => {
     const spell = roster.stints(team, r.role)[r.stint];
-    const played = !spell || (spell.from < to && spell.to > from);
+    // A role the lineup screen did not give is listed only when it has events.
+    if (!spell) return active(r);
+    const played = spell.from < to && spell.to > from;
     return played && (half === 0 || r.stint === 0 || active(r));
   });
 }

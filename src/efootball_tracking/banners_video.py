@@ -145,9 +145,10 @@ def _ffmpeg(args: list[str], n: int | None = None):
     finally:
         proc.stdout.close()
         proc.wait()
-    # A decode that died midway must not be cached as the whole recording.
-    if n is not None and k < n and proc.returncode != 0:
-        raise RuntimeError(f"ffmpeg stopped after {k} of {n} frames (exit {proc.returncode})")
+    # A decode that died midway must not be cached as the whole recording or window. With n,
+    # ffmpeg killed by the closed pipe after the n-th frame is the normal end, not a failure.
+    if proc.returncode != 0 and (n is None or k < n):
+        raise RuntimeError(f"ffmpeg stopped after {k} frames (exit {proc.returncode})")
 
 
 def _crop() -> str:

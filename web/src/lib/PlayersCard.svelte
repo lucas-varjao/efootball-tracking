@@ -14,7 +14,12 @@
   let team = $state<TeamKey>('a');
   let sort = $state<SortKey>('role');
   const hasShots = $derived(rep.shots.length > 0);
-  const rows = $derived(sortRows(playerStats(rep, team, half), sort));
+  const stats = $derived(playerStats(rep, team, half));
+  // A column this match does not show (no ratings, no shots) sorts by role instead.
+  const sortBy = $derived<SortKey>(
+    (sort === 'rating' && rep.ratings.length === 0) || (sort === 'shots' && rep.shots.length === 0) ? 'role' : sort,
+  );
+  const rows = $derived(sortRows(stats, sortBy));
 
   const COLS: { key: SortKey; label: string; help: string }[] = [
     { key: 'passes', label: 'Passes', help: 'Passes certos / tentados.' },
@@ -50,15 +55,15 @@
       <table>
         <thead>
           <tr>
-            <th class="name"><button class="sort" aria-pressed={sort === 'role'} onclick={() => (sort = 'role')}>Jogador</button></th>
+            <th class="name"><button class="sort" aria-pressed={sortBy === 'role'} onclick={() => (sort = 'role')}>Jogador</button></th>
             {#each cols as c (c.key)}
               <th title={c.help}>
-                <button class="sort" aria-pressed={sort === c.key} onclick={() => (sort = c.key)}>{c.label}</button>
+                <button class="sort" aria-pressed={sortBy === c.key} onclick={() => (sort = c.key)}>{c.label}</button>
               </th>
             {/each}
             {#if hasRatings}
               <th title={RATING_COL.help}>
-                <button class="sort" aria-pressed={sort === 'rating'} onclick={() => (sort = 'rating')}>{RATING_COL.label}</button>
+                <button class="sort" aria-pressed={sortBy === 'rating'} onclick={() => (sort = 'rating')}>{RATING_COL.label}</button>
               </th>
             {/if}
           </tr>

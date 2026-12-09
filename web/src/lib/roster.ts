@@ -35,6 +35,8 @@ export class Roster {
       const k = keyOf(s.team!, s.role!);
       const spells = this.byRole.get(k) ?? [];
       const current = spells.at(-1);
+      // The same change read twice: the player coming on already plays the role.
+      if (current && normName(current.name) === normName(s.player_in)) continue;
       // Without a lineup card the substitution itself names who was on.
       if (current) Object.assign(current, { to: s.t_s, exit: s });
       else spells.push({ name: s.player_out, from: -Infinity, to: s.t_s, entry: null, exit: s });
