@@ -330,7 +330,7 @@
 
           <ShotsCard {rep} />
 
-          <PlayersCard {rep} />
+          <PlayersCard {rep} {half} />
 
           {#if rep.game.length}
             <section class="card">
