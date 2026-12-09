@@ -82,6 +82,7 @@ export function withUnit(v: number, info: MetricInfo): string {
 
 /** "5,5 (4,0 a 6,5)" as a person reads it. */
 export function usual(range: Range, info: MetricInfo): string {
+  if (range.min === range.max) return withUnit(range.mean, info);
   return `${withUnit(range.mean, info)} (de ${formatMetric(range.min, info.format)} a ${withUnit(range.max, info)})`;
 }
 
