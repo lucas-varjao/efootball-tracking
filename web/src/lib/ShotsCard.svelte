@@ -30,7 +30,7 @@
   <section class="card">
     <h2>Chutes</h2>
     <p class="muted small">
-      Chutes de {HALF_LABEL[half].toLowerCase()} detectados no radar: a bola saindo em direção ao gol do terço final. O
+      Chutes {half === 3 ? 'da' : 'do'} {HALF_LABEL[half].toLowerCase()} detectados no radar: a bola saindo em direção ao gol do terço final. O
       tamanho da marca é o xG, a chance de gol estimada pela distância e pelo ângulo; entre parênteses, a contagem da tela
       de estatísticas do jogo quando ela difere.
     </p>
