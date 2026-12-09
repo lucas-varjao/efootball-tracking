@@ -69,7 +69,8 @@ See `README.md` (Portuguese) for the approach and roadmap.
     `efb-match build` records `clock_share`, `hud_goals_ok_half|full` (HUD
     goals add up to the stats screen's score) and
     `passes_error_*` / `passes_ok_error_*` (detected minus game passes, % of
-    the game's, per radar team) in `quality`. `efb-match events-check <id>`
+    the game's, per radar team) in `quality`; these report checks, and the
+    goal moment taken from the HUD, live in `match_checks.py`. `efb-match events-check <id>`
     (`events_check.py`) prints, from a stored match, the detected passes,
     completed passes and possession against the stats screens per team and
     half (half 2 = full-time minus half-time, extra time included).
@@ -105,6 +106,23 @@ See `README.md` (Portuguese) for the approach and roadmap.
     `data/lineups/<id>.formations.json`; card and coach crops written to
     `data/media/<id>/`. `efb-match build` stores them (`--no-lineups`,
     `--refresh-lineups`).
+  - `banners.py` + `banners_video.py`: the yellow in-play banner beside the
+    HUD clock, by OCR: substitutions (player off then on, the report role
+    taken over) and incidents (yellow, red, treatment) into `substitutions`
+    and `incidents` (version 8). Keyframes find the banner, its windows are
+    decoded again at 4 fps (reads cached in `data/banners/<id>.json`,
+    `--refresh-hud` re-reads). The team comes from the lineup names, the
+    crest (unless both sides are the same club) and the order of the changes
+    at a stoppage; what none settles stays NULL. `match_cli` sets the roles
+    after `_lineups` (`banners.assign_roles`). A change the game never shows
+    on the banner (cut by a pause or the whistle) is missing.
+  - `postmatch.py`: the post-match player ratings screen (both teams, shirt,
+    name, rating, the star = player of the match) into `player_ratings`, and
+    each HUD goal's scorer and minute from the lower scoreboard band after
+    it (else the scorers' summary before the full-time stats) into
+    `goal_scorers` (version 8). Bounded windows decoded at 2-4 fps, cached in
+    `data/postmatch/<id>.json` (`--refresh-game-stats` re-reads); 19-113 s
+    per recording.
   - `cards.py`: card identity across matches from the card's art (see
     "Lineup screens" below); `efb-match cards-check` against
     `groundtruth/cards/`.
@@ -129,7 +147,9 @@ See `README.md` (Portuguese) for the approach and roadmap.
   recordings, `make devdb` writes 300 made-up matches to `data/dev/efb.sqlite`
   (`devdb.py`: every table, one match in ten without a full-time score; the
   version 4 tables come from `devdb_tactics.py`, 10 Hz tracks only for the 3
-  newest matches, `shots` and `state_metrics` from `devdb_v8.py`; the clock runs into stoppage time in both halves, and radar
+  newest matches, `shots` and `state_metrics` from `devdb_v8.py`,
+  `substitutions`, `incidents`, `player_ratings` and `goal_scorers` from
+  `devdb_screens.py`; the clock runs into stoppage time in both halves, and radar
   and HUD are off for 20-35 s after each goal, as on the recordings) and
   `make serve-dev` serves them on `127.0.0.1:8766` with processing off. The Go tests build their
   database from `src/efootball_tracking/schema.sql`: change the schema there and
@@ -137,7 +157,8 @@ See `README.md` (Portuguese) for the approach and roadmap.
   - `/media/` serves `data/media` (`-media`): card and coach crops.
   - `GET /api/matches/{id}/frames?from=&to=` serves the 10 Hz tracks of up to
     120 s (the replay of an event); the report JSON carries clock, sequences,
-    events, team_metrics, shots and state_metrics.
+    events, team_metrics, shots, state_metrics, substitutions, incidents,
+    ratings and scorers.
   - `GET /api/matches/{id}/baseline` (`store/baseline.go`): every whole-match
     metric of both teams against the same team letter of the other matches
     whose team "a" has the same `played_by` (range, rank) and against the
@@ -194,6 +215,12 @@ See `README.md` (Portuguese) for the approach and roadmap.
     match: the stretches with team "a" ahead, level or behind) and a players
     table (passes, receptions and where, losses by third, recoveries, shots)
     computed in the browser from the report's events and shots.
+  - Who played a role when: `web/src/lib/roster.ts` (the lineup card, then
+    each substitution's player in from its time). The players table gives a
+    substitute his own row from his entry and the rating column, the events
+    list, replay, pass network and shots name whoever was on at that moment,
+    goals show the scorer, and the lineups card lists substitutions and
+    incidents among the tactic changes.
   - Web routes: `#/<id>` (analysis), `#/<id>/ficha` (match sheet),
     `#/catalogo`, `#/fila` (processing).
   - `internal/worker` + the `jobs` and `corrections` tables (`app`): the
