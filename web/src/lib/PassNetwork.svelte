@@ -9,8 +9,8 @@
     roles: Role[];
     team: Team;
     half: Half;
-    /** Player of each role ("a-3"), from the lineup screen. */
-    names: Map<string, string>;
+    /** Players of each role ("a-3") in the half: the starter, then the substitutes who took over. */
+    names: Map<string, string[]>;
   }
   let { events, roles, team, half, names }: Props = $props();
 
@@ -28,10 +28,10 @@
   const active = $derived(hover ?? (pinned?.team === team.team ? pinned.role : null));
   const detail = $derived(net.nodes.find((n) => n.role === active));
 
-  const who = (role: number) => {
-    const n = names.get(`${team.team}-${role}`);
-    return n ? `${role} ${shortName(n)}` : `${role}`;
-  };
+  const players = (role: number) => names.get(`${team.team}-${role}`) ?? [];
+  // "Forlán/Raphinha": the starter and the substitute who took the role over.
+  const short = (role: number) => players(role).map(shortName).join('/');
+  const who = (role: number) => (short(role) ? `${role} ${short(role)}` : `${role}`);
   const partners = $derived.by(() => {
     if (active === null) return [];
     return net.edges
@@ -100,8 +100,8 @@
           stroke-width={n.role === active ? 0.6 : 0.3}
         />
         <text x={n.px} y={n.py + 0.75} text-anchor="middle">{n.role}</text>
-        {#if names.get(`${team.team}-${n.role}`)}
-          <text class="label" x={n.px} y={n.py + r + 1.7} text-anchor="middle">{shortName(names.get(`${team.team}-${n.role}`)!)}</text>
+        {#if short(n.role)}
+          <text class="label" x={n.px} y={n.py + r + 1.7} text-anchor="middle">{short(n.role)}</text>
         {/if}
       </g>
     {/each}
@@ -109,7 +109,7 @@
   <div class="detail" aria-live="polite">
     {#if detail}
       <span class="swatch" style:background={teamColour(team.team)}></span>
-      <strong>Função {detail.role}{detail.role === 1 ? ' (goleiro)' : ''}{names.get(`${team.team}-${detail.role}`) ? ` · ${names.get(`${team.team}-${detail.role}`)}` : ''}</strong>
+      <strong>Função {detail.role}{detail.role === 1 ? ' (goleiro)' : ''}{players(detail.role).length ? ` · ${players(detail.role).join(' → ')}` : ''}</strong>
       · fez <strong class="num">{plural(detail.made, 'passe', 'passes')}</strong> · recebeu <strong class="num">{detail.received}</strong>
       {#if partners.length}
         <span class="muted">· mais trocas com {partners.map((p) => `${who(p.role)} (${p.sent} + ${p.got})`).join(', ')}</span>

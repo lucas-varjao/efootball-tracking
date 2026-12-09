@@ -6,7 +6,7 @@
     GROUPS,
     GROUP_LABEL,
     filterEvents,
-    playerNames,
+    goalScorers,
     replayWindow,
     sortEvents,
     stripBands,
@@ -15,6 +15,7 @@
   import EventTimeline from './EventTimeline.svelte';
   import { HALF_LABEL, halvesOf, periodMarks } from './format';
   import ReplayPlayer from './ReplayPlayer.svelte';
+  import { Roster } from './roster';
 
   let { rep }: { rep: Report } = $props();
 
@@ -24,7 +25,8 @@
 
   let events = $derived(sortEvents(rep.events));
   let shown = $derived(filterEvents(events, { team, half, groups }));
-  let names = $derived(playerNames(rep.lineups));
+  let roster = $derived(new Roster(rep.lineups, rep.substitutions));
+  let scorers = $derived(goalScorers(rep.events, rep.scorers));
   let bands = $derived(stripBands(rep));
 
   function toggle(g: EventGroup) {
@@ -94,12 +96,13 @@
     {bands}
     teams={rep.teams}
     clock={rep.clock}
+    {scorers}
     {selected}
     {cursor}
     onpick={open}
   />
   <div class="cols">
-    <EventList events={shown} teams={rep.teams} {names} clock={rep.clock} {selected} onpick={open} />
+    <EventList events={shown} teams={rep.teams} {roster} {scorers} clock={rep.clock} {selected} onpick={open} />
     <div class="replay">
       {#if replay.kind === 'idle'}
         <p class="muted note">Clique num evento da lista ou da linha do tempo para ver o replay 2D de 5 s antes a 10 s depois.</p>
@@ -118,7 +121,7 @@
             hz={replay.hz}
             event={replay.ev}
             teams={rep.teams}
-            {names}
+            names={roster.namesAt(replay.ev.t_s)}
             clock={rep.clock}
             ontime={(t) => (cursor = t)}
           />

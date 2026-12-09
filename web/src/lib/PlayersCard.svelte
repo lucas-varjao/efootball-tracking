@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Half, Report, TeamKey } from './api';
+  import { minuteOf } from './eventData';
   import { HALF_LABEL, fmt, teamColour } from './format';
   import { THIRDS, lossTotal, playerStats, sortRows, type SortKey } from './playerStats';
   import { shortName } from './passNetwork';
@@ -24,6 +25,8 @@
     { key: 'recoveries', label: 'Recuperações', help: 'Bolas que tomou do adversário.' },
     { key: 'shots', label: 'Chutes', help: 'Chutes detectados no radar; entre parênteses, o xG somado (chance de gol pela distância e ângulo).' },
   ];
+  const RATING_COL = { key: 'rating', label: 'Nota', help: 'Nota da tela de avaliações do fim da partida; ★ é o melhor jogador da partida.' } as const;
+  const hasRatings = $derived(rep.ratings.length > 0);
   const cols = $derived(COLS.filter((c) => c.key !== 'shots' || hasShots));
 </script>
 
@@ -40,8 +43,8 @@
       </div>
     </div>
     <p class="muted small">
-      Números de cada jogador em {HALF_LABEL[half].toLowerCase()}, dos lances detectados no radar. O jogador é o da
-      função na escalação inicial: depois de uma substituição, os lances continuam no titular. Clique numa coluna para ordenar.
+      Números de cada jogador em {HALF_LABEL[half].toLowerCase()}, dos lances detectados no radar. Os lances de uma
+      função são do titular até a substituição e do reserva depois dela. Clique numa coluna para ordenar.
     </p>
     <div class="scroll">
       <table>
@@ -53,13 +56,20 @@
                 <button class="sort" aria-pressed={sort === c.key} onclick={() => (sort = c.key)}>{c.label}</button>
               </th>
             {/each}
+            {#if hasRatings}
+              <th title={RATING_COL.help}>
+                <button class="sort" aria-pressed={sort === 'rating'} onclick={() => (sort = 'rating')}>{RATING_COL.label}</button>
+              </th>
+            {/if}
           </tr>
         </thead>
         <tbody>
-          {#each rows as r (r.role)}
+          {#each rows as r (r.key)}
             <tr>
               <th scope="row" class="name" title={r.name}>
                 {r.name ? shortName(r.name) : `Função ${r.role}`}{#if r.position}<span class="muted pos">{r.position}</span>{/if}
+                {#if r.entry}<span class="tag in">entrou {minuteOf(rep.clock, r.entry.t_s, r.entry.game_s)}</span>{/if}
+                {#if r.exit}<span class="tag out">saiu {minuteOf(rep.clock, r.exit.t_s, r.exit.game_s)}</span>{/if}
               </th>
               <td class="num">{r.completed}<span class="muted">/{r.passes}</span></td>
               <td class="num">{r.progressive}</td>
@@ -71,6 +81,9 @@
               <td class="num">{r.recoveries}</td>
               {#if hasShots}
                 <td class="num">{r.shots}{#if r.shots}<span class="muted">{` (${fmt(r.xg, 2)})`}</span>{/if}</td>
+              {/if}
+              {#if hasRatings}
+                <td class="num">{#if r.rating}{fmt(r.rating.rating, 1)}{#if r.rating.motm}<span class="motm" title="Melhor jogador da partida"> ★</span>{/if}{:else}—{/if}</td>
               {/if}
             </tr>
           {/each}
@@ -118,6 +131,22 @@
   .pos {
     margin-left: 6px;
     font-size: 12px;
+  }
+  .tag {
+    margin-left: 6px;
+    padding: 0 6px;
+    border-radius: 8px;
+    font-size: 11px;
+    border: 1px solid var(--grid);
+  }
+  .tag.in {
+    color: var(--text-primary);
+  }
+  .tag.out {
+    color: var(--text-secondary);
+  }
+  .motm {
+    color: #f5c542;
   }
   .sort {
     background: none;

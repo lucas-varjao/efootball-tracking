@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { ClockRead, MatchEvent, Team, TeamKey } from './api';
+  import type { ClockRead, GoalScorer, MatchEvent, Team, TeamKey } from './api';
   import { whenLabel } from './clock';
   import { EVENT_LABEL, type Band } from './eventData';
   import { clock as mmss, teamColour } from './format';
@@ -12,12 +12,14 @@
     bands: Band[];
     teams: Team[];
     clock: ClockRead[];
+    /** Scorer of each goal event, by event idx. */
+    scorers: Map<number, GoalScorer>;
     selected: number | null; // event idx
     /** Recording time of the replay playhead. */
     cursor: number | null;
     onpick: (ev: MatchEvent) => void;
   }
-  let { events, duration, marks, bands, teams, clock, selected, cursor, onpick }: Props = $props();
+  let { events, duration, marks, bands, teams, clock, scorers, selected, cursor, onpick }: Props = $props();
 
   const H = 76;
   const pad = { l: 12, r: 12 };
@@ -109,6 +111,10 @@
     <div class="tooltip" style:left="{Math.min(x(hover.t_s) + 12, width - 200)}px" style:top="{lane[hover.team] + 14}px">
       <strong class="num">{whenLabel(clock, hover.t_s)}</strong>
       <span class="swatch" style:background={teamColour(hover.team)}></span>{code(hover.team)} · {EVENT_LABEL[hover.type]}
+      {#if hover.type === 'goal' && scorers.get(hover.idx)}
+        {@const sc = scorers.get(hover.idx)!}
+        · {sc.scorer} {sc.minute}
+      {/if}
     </div>
   {/if}
   <div class="key muted">

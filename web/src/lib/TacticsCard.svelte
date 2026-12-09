@@ -2,9 +2,9 @@
   import type { Half, Report, ScoreState, TeamKey } from './api';
   import { HALF_LABEL, clock, teamColour } from './format';
   import { MetricIndex } from './metricLabels';
-  import { lineupNames } from './passNetwork';
   import PassNetwork from './PassNetwork.svelte';
   import RecoveryMap from './RecoveryMap.svelte';
+  import { Roster, halfWindow } from './roster';
   import { STATES, stateAsTeamMetrics, stateLabel, stateSeconds } from './scoreState';
   import TacticsMetrics from './TacticsMetrics.svelte';
 
@@ -18,7 +18,7 @@
   const current = $derived(rep.teams.find((t) => t.team === team) ?? rep.teams[0]);
   const hasMetrics = $derived(rep.team_metrics.length > 0);
   const hasEvents = $derived(rep.events.length > 0);
-  const names = $derived(lineupNames(rep));
+  const names = $derived(new Roster(rep.lineups, rep.substitutions).namesIn(halfWindow(rep.match, half)));
   const recoveryX = $derived(new MetricIndex(rep.team_metrics, half).get(current.team, 'all', 'recovery_x'));
   const EMPTY = 'sem dados táticos — reprocesse a partida';
 
