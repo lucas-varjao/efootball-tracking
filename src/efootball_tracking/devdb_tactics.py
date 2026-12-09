@@ -16,6 +16,7 @@ from typing import NamedTuple
 
 import numpy as np
 
+from . import devdb_v8
 from .events import COUNTERPRESS_S
 from .events import METRICS as EVENT_METRICS
 from .tactics import METRICS as TACTIC_METRICS
@@ -432,3 +433,4 @@ def fill(con: sqlite3.Connection, rnd: random.Random, mid: str, duration: float,
     if frames:
         con.executemany("INSERT INTO frames VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                         _frames(rnd, mid, duration, half2, seqs, gaps, roles))
+    devdb_v8.fill(con, mid, duration, half2, roles, seqs, events, gaps, metrics)

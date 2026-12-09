@@ -16,7 +16,17 @@ from dataclasses import dataclass, field
 import numpy as np
 import pandas as pd
 
-from . import events, formation, metrics, phases, shots, states, tactics, track
+from . import (
+    events,
+    formation,
+    gamestate,
+    metrics,
+    phases,
+    shots,
+    states,
+    tactics,
+    track,
+)
 from .radar import TEAMS
 
 SAMPLE_HZ = 10          # analysis rate; tracks are at the video rate
@@ -128,7 +138,7 @@ def build(tr: track.Tracks, fps: float, extra_from_s: float | None = None,
     raw = {team: _team_frames(tr.players, team, frames) for team in TEAMS}
 
     rows_ph, rows_roles, rows_win, rows_heat, rows_tm = [], [], [], [], []
-    numbers, in_a_frame = {}, {}
+    numbers, in_a_frame, open_play = {}, {}, {}
     for team in TEAMS:
         other = TEAMS[1] if team == TEAMS[0] else TEAMS[0]
         attacks_right = a_left if team == TEAMS[0] else ~a_left
@@ -179,6 +189,7 @@ def build(tr: track.Tracks, fps: float, extra_from_s: float | None = None,
 
         values = tactics.per_frame(pos, opp, ball, lines)
         rows_tm.append(tactics.aggregate(values, hf, ph, sc).assign(team=team))
+        open_play[team] = (tl, values, blk, ph, sc)
 
     seg_of = tr.ball.set_index("frame")["segment"]
     # Segments too short to track any player have no side: they take the previous one's.
@@ -188,6 +199,9 @@ def build(tr: track.Tracks, fps: float, extra_from_s: float | None = None,
                         "a_left": side.loc[tr.ball["segment"], "a_left"].to_numpy().astype(bool)})
     ev, seqs = events.detect(tr.players, tr.ball, poss_df, st.reset_index(), ctx, fps)
     rows_tm.append(events.team_metrics(ev, seqs, ctx))
+    state_metrics = pd.concat(
+        [gamestate.by_state(team, goals, SAMPLE_HZ, *open_play[team], ev, seqs).assign(team=team)
+         for team in TEAMS], ignore_index=True)[STATE_COLS]
     sh = shots.detect(tr.players, tr.ball, poss_df, st.reset_index(), ctx, fps, ev, seqs, goals)
     sh = _roles_of(sh.assign(type="shot", to_slot=-1), frames, seg, numbers, seg_of, fps)
     sh = sh.assign(t_s=sh["t"])[SHOT_COLS]
@@ -219,4 +233,4 @@ def build(tr: track.Tracks, fps: float, extra_from_s: float | None = None,
                   pd.DataFrame(rows_ph), pd.DataFrame(rows_roles),
                   pd.concat(rows_win, ignore_index=True), pd.DataFrame(rows_poss),
                   pd.DataFrame(rows_heat), frames_df, ev, seqs,
-                  tm[["team", "half", "phase", "metric", "value"]], quality, sh)
+                  tm[["team", "half", "phase", "metric", "value"]], quality, sh, state_metrics)
