@@ -114,6 +114,8 @@ def build(args: argparse.Namespace) -> None:
     rep.quality.update(match_checks.passes_check(rec, rep, screens))
     rep.quality.update(shots.check(rec, rep, screens))
     seen = _lineups(rec, rep, screens, det, p["video"], Path(args.media)) if det is not None else None
+    if on_screen is not None:
+        banners.assign_roles(on_screen.substitutions, det)  # the cards' roles exist only after _lineups
     stage("gravando")
     with closing(store.connect(Path(args.db))) as con:
         store.save(con, rec, rep, duration, screens, det, reads, seen, on_screen, after)
