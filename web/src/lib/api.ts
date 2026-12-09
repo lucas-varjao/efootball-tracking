@@ -48,6 +48,17 @@ export interface MatchSummary {
   setup: Record<TeamKey, TeamSetup>;
   /** By team, from the full-time stats screen; null without it. */
   shots_on_target: Record<TeamKey, number> | null;
+  /** Who team "b" (Lucas's opponent) was across matches; null when not identified. */
+  opponent: Opponent | null;
+}
+
+/** Matches whose opponent fielded mostly the same cards share `key`. */
+export interface Opponent {
+  key: string;
+  /** 1 for the first match against this opponent, in recording order. */
+  nth: number;
+  /** Matches against this opponent in the database. */
+  total: number;
 }
 
 export interface TeamSetup {
@@ -128,6 +139,121 @@ export interface Report {
   sequences: Sequence[];
   events: MatchEvent[];
   team_metrics: TeamMetric[];
+  /** Time order; [] for a match processed before shots were detected. */
+  shots: Shot[];
+  /** Whole-match metrics by the team's score state; [] before they were computed. */
+  state_metrics: StateMetric[];
+  /** In-play banners, time order; [] before they were read. */
+  substitutions: Substitution[];
+  incidents: Incident[];
+  /** Post-match ratings screen, per team in screen order; [] when not read. */
+  ratings: PlayerRating[];
+  /** Who scored each goal, time order; [] when not read. */
+  scorers: GoalScorer[];
+}
+
+/** From t_s on, player_in plays report role `role` of player_out. */
+export interface Substitution {
+  idx: number;
+  t_s: number;
+  game_s: number | null;
+  /** null when it could not be told. */
+  team: TeamKey | null;
+  player_out: string;
+  player_in: string;
+  role: number | null;
+}
+
+export type IncidentKind = 'yellow' | 'red' | 'injury' | 'injury_back';
+
+export interface Incident {
+  idx: number;
+  t_s: number;
+  game_s: number | null;
+  kind: IncidentKind;
+  team: TeamKey | null;
+  player: string;
+}
+
+export interface PlayerRating {
+  team: TeamKey;
+  idx: number;
+  number: number | null;
+  name: string;
+  rating: number;
+  /** Player of the match. */
+  motm: boolean;
+}
+
+export interface GoalScorer {
+  idx: number;
+  team: TeamKey;
+  /** The goal event's recording time; null when unknown. */
+  t_s: number | null;
+  /** As the game shows it: "29'", "45+1'". */
+  minute: string;
+  scorer: string;
+}
+
+export type ShotOutcome = 'goal' | 'saved' | 'off' | 'blocked';
+
+/** A shot; positions normalized for `team` (attacks toward x = 105). */
+export interface Shot {
+  idx: number;
+  t_s: number;
+  half: Period;
+  seq: number | null;
+  team: TeamKey;
+  /** Shooter; null when unknown. */
+  role: number | null;
+  x: number;
+  y: number;
+  end_x: number | null;
+  end_y: number | null;
+  outcome: ShotOutcome;
+  /** Chance of a goal from distance and angle (0-1). */
+  xg: number;
+}
+
+export type ScoreState = 'ahead' | 'level' | 'behind';
+
+/** TeamMetric names plus "open_play_s" (phase "all"): open-play seconds in that state. */
+export interface StateMetric {
+  team: TeamKey;
+  state: ScoreState;
+  phase: MetricPhase;
+  metric: string;
+  value: number;
+}
+
+/** A metric over other matches. */
+export interface Range {
+  n: number;
+  mean: number;
+  min: number;
+  max: number;
+  /** Share (0-1) of those matches with a lower value than this match's. */
+  rank: number;
+}
+
+/** One whole-match metric of a team against the same team letter in the other matches
+ *  whose team "a" was played by the same person ("b" = the opponents). */
+export interface BaselineRow {
+  team: TeamKey;
+  /** "team_metrics": TeamMetric names; "phases": block metrics (line_height, width...). */
+  source: 'team_metrics' | 'phases';
+  phase: MetricPhase;
+  metric: string;
+  value: number;
+  /** null with fewer than 3 other matches. */
+  all: Range | null;
+  /** The other matches against the same opponent; null without any. */
+  same_opponent: Range | null;
+}
+
+/** GET /api/matches/{id}/baseline */
+export interface Baseline {
+  rows: BaselineRow[];
 }
 
 /** One HUD read: game clock (seconds, "45:00" = 2700) and score at a recording time. */
@@ -307,6 +433,7 @@ export const putCorrections = (id: string, c: Corrections) => call<Corrections>(
 
 export const listMatches = () => get<MatchSummary[]>('/api/matches');
 export const getReport = (id: string) => get<Report>(`/api/matches/${encodeURIComponent(id)}`);
+export const getBaseline = (id: string) => get<Baseline>(matchPath(id, 'baseline'));
 export const getFrames = (id: string, from: number, to: number) =>
   get<Frames>(`${matchPath(id, 'frames')}?from=${from}&to=${to}`);
 export const getHeatmaps = (id: string, team: TeamKey, half: Half, phase: Phase) =>

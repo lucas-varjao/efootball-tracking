@@ -138,7 +138,14 @@
             {:else}
               <span class="res none" title="Placar não lido">–</span>
             {/if}
-            <span class="muted ellipsis mid" title="{own(m)?.name} contra {rival(m)?.played_by}">contra {rival(m)?.played_by || '?'}</span>
+            <span class="muted contra mid" title="{own(m)?.name} contra {rival(m)?.played_by}">
+              <span class="ellipsis">contra {rival(m)?.played_by || '?'}</span>
+              {#if m.opponent && m.opponent.total > 1}
+                <span class="nth" title="{m.opponent.nth}º jogo contra este adversário ({m.opponent.total} no total, pelas cartas do elenco)">
+                  {m.opponent.nth}º de {m.opponent.total}
+                </span>
+              {/if}
+            </span>
             {@render pair(fa, fb, `${formationTitle(m)}: ${both(fa, fb)}`)}
             {@render pair(m.setup.a.style, m.setup.b.style, `Estilo de jogo: ${both(m.setup.a.style, m.setup.b.style)}`)}
             {#if shots}
@@ -301,6 +308,22 @@
   .ellipsis {
     overflow: hidden;
     text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .contra {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+  .nth {
+    flex: none;
+    font-size: 11px;
+    line-height: 16px;
+    padding: 0 6px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    color: var(--text-secondary);
     white-space: nowrap;
   }
   .right {

@@ -10,18 +10,31 @@ to the restart, states.py) count in no aggregate. Positions are normalized:
 each team attacks toward x = 105.
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 import numpy as np
 import pandas as pd
 
-from . import events, formation, metrics, phases, states, tactics, track
+from . import (
+    events,
+    formation,
+    gamestate,
+    metrics,
+    phases,
+    shots,
+    states,
+    tactics,
+    track,
+)
 from .radar import TEAMS
 
 SAMPLE_HZ = 10          # analysis rate; tracks are at the video rate
 WINDOW_S = 5.0          # time series resolution
 PHASES = ("all", "in", "out")
 HALVES = (0, 1, 2, 3)   # 0 = whole match, 3 = extra time
+SHOT_COLS = ["t_s", "half", "seq", "team", "role", "x", "y", "end_x", "end_y", "outcome", "xg"]
+STATE_COLS = ["team", "state", "phase", "metric", "value"]
 ROLE_MAX_DT_S = 0.5     # an event takes the roles of the nearest analysed frame this close
 
 
@@ -40,6 +53,9 @@ class Report:
     sequences: pd.DataFrame     # as the `sequences` table, without match_id
     team_metrics: pd.DataFrame  # team, half, phase, metric, value
     quality: dict[str, float] = field(default_factory=dict)
+    shots: pd.DataFrame = field(default_factory=lambda: pd.DataFrame(columns=SHOT_COLS))   # table `shots`
+    state_metrics: pd.DataFrame = field(                       # team, state, phase, metric, value
+        default_factory=lambda: pd.DataFrame(columns=STATE_COLS))
 
     def half_at(self, t: float) -> int:
         """Half of a recording time: 3 from extra time's start, 2 from the second half's."""
@@ -95,9 +111,11 @@ def _roles_of(ev: pd.DataFrame, frames: np.ndarray, seg: np.ndarray, numbers: di
     return ev
 
 
-def build(tr: track.Tracks, fps: float, extra_from_s: float | None = None) -> Report:
+def build(tr: track.Tracks, fps: float, extra_from_s: float | None = None,
+          goals: Sequence[tuple[float, str]] = ()) -> Report:
     """`extra_from_s`: recording time after the end of normal time when the
-    match went to extra time (match_cli.extra_from), else None."""
+    match went to extra time (match_cli.extra_from), else None. `goals`: the
+    HUD's goals as (recording time, radar team that scored), in time order."""
     hv = phases.halves(phases.side_scores(tr.players), None if extra_from_s is None else extra_from_s * fps)
     poss_df = phases.possession(tr.players, tr.ball, fps, tr.ring)
     st = states.classify(tr.players, tr.ball, poss_df, fps).set_index("frame")
@@ -120,7 +138,7 @@ def build(tr: track.Tracks, fps: float, extra_from_s: float | None = None) -> Re
     raw = {team: _team_frames(tr.players, team, frames) for team in TEAMS}
 
     rows_ph, rows_roles, rows_win, rows_heat, rows_tm = [], [], [], [], []
-    numbers, in_a_frame = {}, {}
+    numbers, in_a_frame, open_play = {}, {}, {}
     for team in TEAMS:
         other = TEAMS[1] if team == TEAMS[0] else TEAMS[0]
         attacks_right = a_left if team == TEAMS[0] else ~a_left
@@ -171,6 +189,7 @@ def build(tr: track.Tracks, fps: float, extra_from_s: float | None = None) -> Re
 
         values = tactics.per_frame(pos, opp, ball, lines)
         rows_tm.append(tactics.aggregate(values, hf, ph, sc).assign(team=team))
+        open_play[team] = (tl, values, blk, ph, sc)
 
     seg_of = tr.ball.set_index("frame")["segment"]
     # Segments too short to track any player have no side: they take the previous one's.
@@ -180,6 +199,12 @@ def build(tr: track.Tracks, fps: float, extra_from_s: float | None = None) -> Re
                         "a_left": side.loc[tr.ball["segment"], "a_left"].to_numpy().astype(bool)})
     ev, seqs = events.detect(tr.players, tr.ball, poss_df, st.reset_index(), ctx, fps)
     rows_tm.append(events.team_metrics(ev, seqs, ctx))
+    state_metrics = pd.concat(
+        [gamestate.by_state(team, goals, SAMPLE_HZ, *open_play[team], ev, seqs).assign(team=team)
+         for team in TEAMS], ignore_index=True)[STATE_COLS]
+    sh = shots.detect(tr.players, tr.ball, poss_df, st.reset_index(), ctx, fps, ev, seqs, goals)
+    sh = _roles_of(sh.assign(type="shot", to_slot=-1), frames, seg, numbers, seg_of, fps)
+    sh = sh.assign(t_s=sh["t"])[SHOT_COLS]
     ev = _roles_of(ev, frames, seg, numbers, seg_of, fps)
     ev = ev.assign(t_s=ev["t"])[["t_s", "half", "seq", "team", "type", "role", "to_role",
                                  "x", "y", "end_x", "end_y"]]
@@ -208,4 +233,4 @@ def build(tr: track.Tracks, fps: float, extra_from_s: float | None = None) -> Re
                   pd.DataFrame(rows_ph), pd.DataFrame(rows_roles),
                   pd.concat(rows_win, ignore_index=True), pd.DataFrame(rows_poss),
                   pd.DataFrame(rows_heat), frames_df, ev, seqs,
-                  tm[["team", "half", "phase", "metric", "value"]], quality)
+                  tm[["team", "half", "phase", "metric", "value"]], quality, sh, state_metrics)

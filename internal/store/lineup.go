@@ -3,6 +3,9 @@ package store
 import (
 	"context"
 	"database/sql"
+	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 // Lineup is a team's lineup screen as read by OCR (lineup.py): text as the
@@ -128,8 +131,136 @@ func (s *Store) lineups(ctx context.Context, tx *sql.Tx, id string) (Lineups, er
 		out.Changes = append(out.Changes, c)
 		return err
 	})
-	return out, err
+	if err != nil {
+		return out, err
+	}
+	return out, fillFromOtherMatches(ctx, tx, id, out.Teams)
 }
+
+// cardReads is what the lineup screens of every match read for one card.
+type cardReads struct {
+	names     map[string]int // name as read -> matches
+	positions map[string]int
+}
+
+// fillFromOtherMatches mends this match's reads with what other matches read
+// for the same card (same art = same card): a name that is empty, three
+// characters or fewer, or a shorter fragment of the card's best name, and an
+// empty position. Done at read time, so matches processed before cards
+// existed benefit as soon as they have card ids. The stored rows are not touched.
+func fillFromOtherMatches(ctx context.Context, tx *sql.Tx, id string, teams []Lineup) error {
+	reads := map[int64]*cardReads{}
+	err := each(ctx, tx, `SELECT c.card_id, p.name, p.position, count(*)
+		FROM lineup_cards c JOIN lineup_players p USING (match_id, team, idx)
+		WHERE c.card_id IN (SELECT card_id FROM lineup_cards WHERE match_id = ?)
+		GROUP BY c.card_id, p.name, p.position`, id, func(rows *sql.Rows) error {
+		var card int64
+		var name, pos string
+		var n int
+		if err := rows.Scan(&card, &name, &pos, &n); err != nil {
+			return err
+		}
+		r := reads[card]
+		if r == nil {
+			r = &cardReads{names: map[string]int{}, positions: map[string]int{}}
+			reads[card] = r
+		}
+		r.names[name] += n
+		if pos != "" {
+			r.positions[pos] += n
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	for i := range teams {
+		for j := range teams[i].Players {
+			p := &teams[i].Players[j]
+			if p.Card == nil || reads[*p.Card] == nil {
+				continue
+			}
+			r := reads[*p.Card]
+			if best := r.bestName(); best != "" && brokenName(p.Name, best) {
+				p.Name = best
+			}
+			if p.Position == "" {
+				p.Position = r.bestPosition()
+			}
+		}
+	}
+	return nil
+}
+
+// minNameRunes: a read of up to this many characters ("pe") is never a full name.
+const minNameRunes = 3
+
+// bestName is the most frequent full read (longer than minNameRunes); ties go
+// to the longest, then alphabetically so the choice is stable.
+func (r *cardReads) bestName() string {
+	best, bestN := "", 0
+	for name, n := range r.names {
+		name = strings.TrimSpace(name)
+		if utf8.RuneCountInString(name) <= minNameRunes {
+			continue
+		}
+		longer := utf8.RuneCountInString(name) - utf8.RuneCountInString(best)
+		if n > bestN || n == bestN && (longer > 0 || longer == 0 && name < best) {
+			best, bestN = name, n
+		}
+	}
+	return best
+}
+
+// bestPosition is the most frequent non-empty position (ties: alphabetical); "" without any.
+func (r *cardReads) bestPosition() string {
+	best, bestN := "", 0
+	for pos, n := range r.positions {
+		if n > bestN || n == bestN && pos < best {
+			best, bestN = pos, n
+		}
+	}
+	return best
+}
+
+// brokenName says whether a read should give way to the card's best name: it
+// is empty or very short, or it is a shorter fragment of it (case and accents
+// ignored). A read that is as long as the best name or longer is kept: it is a
+// different name, not a bad read of this one.
+func brokenName(name, best string) bool {
+	name = strings.TrimSpace(name)
+	n, b := utf8.RuneCountInString(name), utf8.RuneCountInString(best)
+	if n >= b {
+		return false
+	}
+	return n <= minNameRunes || strings.Contains(fold(best), fold(name))
+}
+
+// fold lower-cases, strips the accents of Latin letters and drops the spaces:
+// the OCR sometimes loses the one between words ("RaphaëlVarane"), and a
+// fragment read with it ("Raphaël V") must still match.
+func fold(s string) string {
+	return strings.Map(func(r rune) rune {
+		r = unicode.ToLower(r)
+		if b, ok := unaccent[r]; ok {
+			return b
+		}
+		return r
+	}, strings.Join(strings.Fields(s), ""))
+}
+
+var unaccent = func() map[rune]rune {
+	m := map[rune]rune{}
+	for plain, accented := range map[rune]string{
+		'a': "áàâãäåā", 'e': "éèêëē", 'i': "íìîïī", 'o': "óòôõöøō", 'u': "úùûüū",
+		'c': "çć", 'n': "ñń", 'y': "ýÿ", 's': "šś", 'z': "žźż", 'l': "ł", 'd': "đ",
+	} {
+		for _, r := range accented {
+			m[r] = plain
+		}
+	}
+	return m
+}()
 
 // Lineups returns the lineup screens read for one match (empty when none were seen).
 func (s *Store) Lineups(ctx context.Context, id string) (Lineups, error) {

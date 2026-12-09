@@ -1,5 +1,17 @@
 // Labels, filters and strip bands of the events card.
-import type { EventType, Half, Lineups, MatchEvent, Report, TeamKey } from './api';
+import type {
+  ClockRead,
+  EventType,
+  GoalScorer,
+  Half,
+  Incident,
+  IncidentKind,
+  MatchEvent,
+  Report,
+  Substitution,
+  TeamKey,
+} from './api';
+import { minuteLabel, periodStart, whenLabel } from './clock';
 
 export const EVENT_LABEL: Record<EventType, string> = {
   pass: 'Passe',
@@ -48,12 +60,75 @@ export const filterEvents = (events: MatchEvent[], f: EventFilter) =>
       f.groups.has(GROUP_OF[e.type]),
   );
 
-/** Player name of each report role ("a-3"), from the lineup screens. */
-export function playerNames(lineups: Lineups): Map<string, string> {
-  const m = new Map<string, string>();
-  for (const l of lineups.teams) for (const p of l.players) if (p.role !== null) m.set(`${l.team}-${p.role}`, p.name);
-  return m;
+/** Game minute of something the game timed (`gameS`, as read from its banner), else of its recording time. */
+export function minuteOf(clock: ClockRead[], t: number, gameS: number | null): string {
+  if (gameS === null) return whenLabel(clock, t);
+  // Without clock reads there is no period to tell the stoppage time from.
+  return clock.length ? minuteLabel(gameS, periodStart(clock, t)) : `${Math.floor(gameS / 60) + 1}'`;
 }
+
+/** A goal event and its scorer are the same goal when the banner was seen this close to the event (s). */
+const SCORER_MATCH_S = 8;
+
+/** The scorer of each goal event (by event idx): per team by recording time, else by order of the team's goals. */
+export function goalScorers(events: MatchEvent[], scorers: GoalScorer[]): Map<number, GoalScorer> {
+  const out = new Map<number, GoalScorer>();
+  for (const team of ['a', 'b'] as const) {
+    const goals = events.filter((e) => e.type === 'goal' && e.team === team).toSorted((a, b) => a.t_s - b.t_s);
+    const mine = scorers.filter((s) => s.team === team).toSorted((a, b) => a.idx - b.idx);
+    const free = new Set(goals);
+    const unmatched: GoalScorer[] = [];
+    for (const s of mine) {
+      let best: MatchEvent | null = null;
+      if (s.t_s !== null) {
+        for (const g of free) {
+          if (Math.abs(g.t_s - s.t_s) <= SCORER_MATCH_S && (!best || Math.abs(g.t_s - s.t_s) < Math.abs(best.t_s - s.t_s))) best = g;
+        }
+      }
+      if (best) {
+        free.delete(best);
+        out.set(best.idx, s);
+      } else unmatched.push(s);
+    }
+    // What is left pairs up by order only when the counts agree: otherwise it would guess.
+    const left = goals.filter((g) => free.has(g));
+    if (unmatched.length === left.length) unmatched.forEach((s, i) => out.set(left[i].idx, s));
+  }
+  return out;
+}
+
+/** A substitution or an incident, as one line of the match's changes. */
+export interface InPlayChange {
+  key: string;
+  t_s: number;
+  game_s: number | null;
+  team: TeamKey | null;
+  text: string;
+}
+
+const INCIDENT_TEXT: Record<IncidentKind, string> = {
+  yellow: 'cartão amarelo para',
+  red: 'cartão vermelho para',
+  injury: 'atendimento médico a',
+  injury_back: 'volta ao jogo após atendimento:',
+};
+
+export const inPlayChanges = (subs: Substitution[], incidents: Incident[]): InPlayChange[] => [
+  ...subs.map((s) => ({
+    key: `sub-${s.idx}`,
+    t_s: s.t_s,
+    game_s: s.game_s,
+    team: s.team,
+    text: `sai ${s.player_out}, entra ${s.player_in}`,
+  })),
+  ...incidents.map((i) => ({
+    key: `inc-${i.idx}`,
+    t_s: i.t_s,
+    game_s: i.game_s,
+    team: i.team,
+    text: `${INCIDENT_TEXT[i.kind]} ${i.player}`,
+  })),
+];
 
 export interface Band {
   from: number;

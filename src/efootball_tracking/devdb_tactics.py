@@ -16,7 +16,8 @@ from typing import NamedTuple
 
 import numpy as np
 
-from .events import COUNTERPRESS_S
+from . import devdb_screens, devdb_v8
+from .events import COUNTERPRESS_S, FAST_BREAK_S
 from .events import METRICS as EVENT_METRICS
 from .tactics import METRICS as TACTIC_METRICS
 
@@ -268,6 +269,8 @@ def _event_metrics(events: list[Ev], seqs: list[Seq]) -> list[tuple[str, int, st
                 "seq_passes": sum(s.passes for s in mine_seq) / len(mine_seq) if mine_seq else 0.0,
                 "seq_s": sum(s.t_end - s.t_start for s in mine_seq) / len(mine_seq) if mine_seq else 0.0,
                 "ppda": opp_passes / high_rec if high_rec else float(opp_passes),
+                "fast_breaks": sum(1 for s in mine_seq if s.how == "recovery" and any(
+                    ev[1] == "box_entry" and ev[0] - s.t_start <= FAST_BREAK_S for ev in s.events)),
             }
             rows += [(team, half, name, float(values[name])) for name in EVENT_METRICS]
     return rows
@@ -432,3 +435,5 @@ def fill(con: sqlite3.Connection, rnd: random.Random, mid: str, duration: float,
     if frames:
         con.executemany("INSERT INTO frames VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                         _frames(rnd, mid, duration, half2, seqs, gaps, roles))
+    devdb_v8.fill(con, mid, duration, half2, roles, seqs, events, gaps, metrics)
+    devdb_screens.fill(con, mid, duration, half2, [(e.t, e.half, e.team) for e in events if e.type == "goal"], gaps)

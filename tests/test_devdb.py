@@ -1,16 +1,18 @@
 import json
+import re
 import sqlite3
 from itertools import pairwise
 
 import numpy as np
 import pytest
 
-from efootball_tracking import devdb, events, store, tactics
+from efootball_tracking import devdb, events, gamestate, metrics, store, tactics
+from efootball_tracking import shots as shots_mod
 from efootball_tracking.metrics import HEAT_SHAPE
 
 TABLES = ["matches", "teams", "phases", "roles", "windows", "possession", "quality", "game_screens",
           "game_stats", "lineups", "lineup_players", "lineup_instructions",
-          "clock", "sequences", "events", "team_metrics"]
+          "clock", "sequences", "events", "team_metrics", "shots", "state_metrics", "substitutions"]
 
 
 @pytest.fixture(scope="module")
@@ -55,7 +57,9 @@ def test_devdb_same_seed_same_matches(tmp_path):
                                 "LEFT JOIN game_screens g ON g.match_id = t.match_id AND g.moment = 'full' "
                                 "ORDER BY 1, 2").fetchall()
                     + [con.execute(f"SELECT * FROM {t} ORDER BY 1, 2, 3").fetchall()
-                       for t in ("clock", "sequences", "events", "team_metrics", "frames")])
+                       for t in ("clock", "sequences", "events", "team_metrics", "frames", "shots",
+                                 "state_metrics", "substitutions", "incidents", "player_ratings",
+                                 "goal_scorers")])
     assert rows[0] == rows[1]
 
 
@@ -214,3 +218,105 @@ def test_devdb_team_metrics_cover_every_name_and_phase(con):
     lanes = con.execute("SELECT sum(value) FROM team_metrics WHERE metric LIKE 'lane_%' GROUP BY match_id, team, half"
                         ).fetchall()
     assert all(abs(s[0] - 1) < 0.01 for s in lanes)
+
+
+def test_devdb_shots_agree_with_goals_and_sequences(con):
+    for mid, in con.execute("SELECT id FROM matches"):
+        shots = con.execute("SELECT idx, t_s, half, seq, team, role, x, y, end_x, end_y, outcome, xg FROM shots "
+                            "WHERE match_id = ? ORDER BY idx", (mid,)).fetchall()
+        assert [s[0] for s in shots] == list(range(len(shots))) and shots
+        assert all(a[1] <= b[1] for a, b in pairwise(shots))
+        seqs = {r[0]: r[1:] for r in con.execute("SELECT seq, team, half, t_start, t_end FROM sequences "
+                                                 "WHERE match_id = ?", (mid,))}
+        for _, t, half, seq, team, role, x, y, ex, ey, outcome, xg in shots:
+            assert outcome in shots_mod.OUTCOMES and 0.02 <= xg <= 0.6 and 2 <= role <= 11
+            assert x >= events.SHOT_FROM_X and 0 <= y <= 68 and ex is not None and ey is not None
+            if seq is not None:
+                assert seqs[seq][:2] == (team, half) and seqs[seq][2] <= t <= seqs[seq][3]
+        for team in "ab":
+            goals = con.execute("SELECT count(*) FROM events WHERE match_id = ? AND team = ? AND type = 'goal'",
+                                (mid, team)).fetchone()[0]
+            assert sum(1 for s in shots if s[4] == team and s[10] == "goal") == goals
+            assert sum(1 for s in shots if s[4] == team) >= goals + 2
+
+
+def test_devdb_state_metrics_follow_the_goals(con):
+    expected = {(name, "all") for name in events.METRICS} | {(gamestate.OPEN_PLAY_S, "all")}
+    expected |= {(name, phase) for name, (phases, _) in tactics.METRICS.items() for phase in phases}
+    expected |= {(name, phase) for name in metrics.METRICS for phase in ("all", "in", "out")}
+    for mid, duration in con.execute("SELECT id, duration_s FROM matches"):
+        goals = con.execute("SELECT t_s, team FROM events WHERE match_id = ? AND type = 'goal' ORDER BY t_s",
+                            (mid,)).fetchall()
+        totals = []
+        for team in "ab":
+            secs = dict(con.execute("SELECT state, value FROM state_metrics WHERE match_id = ? AND team = ? "
+                                    "AND metric = ?", (mid, team, gamestate.OPEN_PLAY_S)))
+            final = gamestate.state_of(duration, goals, team)
+            assert secs.keys() <= {"ahead", "level", "behind"} and "level" in secs and final in secs, (mid, team)
+            if not goals:
+                assert secs.keys() == {"level"}
+            totals.append(sum(secs.values()))
+            for state in secs:
+                got = set(con.execute("SELECT metric, phase FROM state_metrics WHERE match_id = ? "
+                                      "AND team = ? AND state = ?", (mid, team, state)))
+                assert got == expected, (mid, team, state)
+        assert abs(totals[0] - totals[1]) < 1e-6 and 0.6 * duration < totals[0] < duration
+    assert con.execute("SELECT count(*) FROM state_metrics WHERE value != value").fetchone()[0] == 0
+    # Shares stay shares, and a team that is ahead sits deeper than when level.
+    assert con.execute("SELECT count(*) FROM state_metrics WHERE value NOT BETWEEN 0 AND 1 AND "
+                       "(metric LIKE 'block_%' OR metric LIKE 'lane_%' OR metric IN ('pass_accuracy', "
+                       "'space_share', 'field_tilt'))").fetchone()[0] == 0
+    deeper = con.execute("SELECT avg(a.value - l.value) FROM state_metrics a JOIN state_metrics l USING "
+                         "(match_id, team, phase, metric) WHERE a.state = 'ahead' AND l.state = 'level' "
+                         "AND metric = 'line_height' AND phase = 'out'").fetchone()[0]
+    assert deeper is not None and deeper < 0
+
+
+def _game_s(minute: str) -> tuple[int, int]:
+    """The game-seconds range a minute mark covers: "29'" -> [1680, 1740), "45+2'" -> [2760, 2820)."""
+    m = re.fullmatch(r"(\d+)(?:\+(\d+))?'", minute)
+    assert m, minute
+    lo = (int(m[1]) - 1) * 60 if m[2] is None else int(m[1]) * 60 + (int(m[2]) - 1) * 60
+    return lo, lo + 60
+
+
+def test_devdb_screens_follow_the_match(con):
+    scorers_seen = ratings_seen = 0
+    for mid, in con.execute("SELECT id FROM matches"):
+        names = {t: {n: r for n, r in con.execute("SELECT name, role FROM lineup_players WHERE match_id = ? AND "
+                                                    "team = ?", (mid, t))} for t in "ab"}
+        on = {t: set(names[t]) for t in "ab"}
+        subs = con.execute("SELECT idx, t_s, game_s, team, player_out, player_in, role FROM substitutions "
+                           "WHERE match_id = ? ORDER BY idx", (mid,)).fetchall()
+        assert [s[0] for s in subs] == list(range(len(subs))) and all(a[1] <= b[1] for a, b in pairwise(subs))
+        for _, _, _, team, out, new, role in subs:
+            assert out in on[team] and new not in names[team] and role == names[team][out], (mid, out)
+            on[team] = on[team] - {out} | {new}
+            names[team][new] = role
+        for kind, team, player in con.execute("SELECT kind, team, player FROM incidents WHERE match_id = ?", (mid,)):
+            assert player in names[team], (mid, kind, player)
+        clock = np.array(con.execute("SELECT t_s, game_s FROM clock WHERE match_id = ? ORDER BY t_s", (mid,)).fetchall())
+        goals = set(con.execute("SELECT t_s, team FROM events WHERE match_id = ? AND type = 'goal'", (mid,)))
+        scorers = con.execute("SELECT idx, team, t_s, minute, scorer FROM goal_scorers WHERE match_id = ? "
+                              "ORDER BY idx", (mid,)).fetchall()
+        assert [s[0] for s in scorers] == list(range(len(scorers))) and len(scorers) <= len(goals)
+        assert all(a[2] <= b[2] for a, b in pairwise(scorers))
+        for _, team, t, minute, scorer in scorers:
+            lo, hi = _game_s(minute)
+            assert (t, team) in goals and scorer in names[team]
+            assert lo <= np.interp(t, clock[:, 0], clock[:, 1]) < hi, (mid, t, minute)
+        scorers_seen += len(scorers)
+        ratings = con.execute("SELECT team, idx, number, name, rating, motm FROM player_ratings WHERE match_id = ? "
+                              "ORDER BY team, idx", (mid,)).fetchall()
+        full = con.execute("SELECT 1 FROM game_screens WHERE match_id = ? AND moment = 'full'", (mid,)).fetchone()
+        if not full:
+            assert ratings == []
+            continue
+        ratings_seen += 1
+        for team in "ab":
+            rows = [r for r in ratings if r[0] == team]
+            assert [r[1] for r in rows] == list(range(1, len(rows) + 1)) and 11 <= len(rows) <= 13
+            assert all(r[3] in names[team] and 4.5 <= r[4] <= 9 and r[4] * 2 == int(r[4] * 2) for r in rows)
+        stars = [r for r in ratings if r[5]]
+        assert len(stars) == 1 and stars[0][4] == max(r[4] for r in ratings)
+    assert scorers_seen and ratings_seen

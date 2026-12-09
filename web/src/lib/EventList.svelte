@@ -1,18 +1,22 @@
 <script lang="ts">
-  import type { ClockRead, MatchEvent, Team, TeamKey } from './api';
+  import type { ClockRead, GoalScorer, MatchEvent, Team, TeamKey } from './api';
   import { whenLabel } from './clock';
   import { EVENT_LABEL } from './eventData';
   import { clock as mmss, teamColour } from './format';
+  import type { Roster } from './roster';
 
   interface Props {
     events: MatchEvent[]; // the filtered ones, in time order
     teams: Team[];
-    names: Map<string, string>;
+    /** Who plays each role at the time of the event. */
+    roster: Roster;
+    /** Scorer of each goal event, by event idx. */
+    scorers: Map<number, GoalScorer>;
     clock: ClockRead[];
     selected: number | null; // event idx
     onpick: (ev: MatchEvent) => void;
   }
-  let { events, teams, names, clock, selected, onpick }: Props = $props();
+  let { events, teams, roster, scorers, clock, selected, onpick }: Props = $props();
 
   const code = (t: TeamKey) => teams.find((v) => v.team === t)?.code ?? t;
   let box = $state<HTMLUListElement>();
@@ -27,11 +31,12 @@
   });
 </script>
 
-{#snippet who(team: TeamKey, role: number | null)}
+{#snippet who(team: TeamKey, role: number | null, t: number, showName = true)}
   {#if role !== null}
+    {@const name = roster.playerAt(team, role, t)}
     <span class="who">
       <span class="role num" style:background={teamColour(team)}>{role}</span>
-      {#if names.get(`${team}-${role}`)}<span>{names.get(`${team}-${role}`)}</span>{/if}
+      {#if name && showName}<span>{name}</span>{/if}
     </span>
   {/if}
 {/snippet}
@@ -39,6 +44,7 @@
 {#if events.length}
   <ul bind:this={box}>
     {#each events as ev (ev.idx)}
+      {@const scorer = ev.type === 'goal' ? scorers.get(ev.idx) : undefined}
       <li>
         <button
           class="row"
@@ -54,8 +60,9 @@
           <span class="team"><span class="swatch" style:background={teamColour(ev.team)}></span>{code(ev.team)}</span>
           <span class="what">
             <span class="label">{ev.type === 'goal' ? '⚽ ' : ''}{EVENT_LABEL[ev.type]}</span>
-            {@render who(ev.team, ev.role)}
-            {#if ev.to_role !== null}<span class="muted">→</span>{@render who(ev.team, ev.to_role)}{/if}
+            {#if scorer}<span class="scorer">{scorer.scorer} <span class="muted num">{scorer.minute}</span></span>{/if}
+            {@render who(ev.team, ev.role, ev.t_s, !scorer)}
+            {#if ev.to_role !== null}<span class="muted">→</span>{@render who(ev.team, ev.to_role, ev.t_s)}{/if}
           </span>
         </button>
       </li>
@@ -125,6 +132,9 @@
     gap: 4px;
     align-items: center;
     font-weight: 400;
+  }
+  .scorer {
+    font-weight: 600;
   }
   .role {
     display: inline-grid;
