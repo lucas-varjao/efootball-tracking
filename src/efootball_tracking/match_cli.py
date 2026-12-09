@@ -13,6 +13,7 @@ import numpy as np
 import pandas as pd
 
 from . import (
+    banners,
     cards,
     devdb,
     events_check,
@@ -23,6 +24,7 @@ from . import (
     lineup_video,
     match_checks,
     meta,
+    postmatch,
     radar,
     recordings,
     report,
@@ -93,6 +95,15 @@ def build(args: argparse.Namespace) -> None:
     goals = hud.goals(reads) if reads else []
     team_of = {tm.side: k for k, tm in rec.teams.items()}
     scored = [(match_checks.goal_moment(tr.ball, g.t), team_of[g.side]) for g in goals]
+    on_screen, after = None, None
+    if have_video and not args.no_hud:
+        t6 = time.monotonic()
+        on_screen = banners.detect(str(p["video"]), rec, det, refresh=args.refresh_hud)
+        timings["banners_s"] = time.monotonic() - t6
+    if have_video and not args.no_game_stats:
+        t7 = time.monotonic()
+        after = postmatch.detect(str(p["video"]), rec, all_screens, scored, refresh=args.refresh_game_stats)
+        timings["postmatch_s"] = time.monotonic() - t7
     stage("analise")
     t5 = time.monotonic()
     rep = report.build(tr, fps, extra_from(all_screens, reads), scored)
@@ -105,7 +116,7 @@ def build(args: argparse.Namespace) -> None:
     seen = _lineups(rec, rep, screens, det, p["video"], Path(args.media)) if det is not None else None
     stage("gravando")
     with closing(store.connect(Path(args.db))) as con:
-        store.save(con, rec, rep, duration, screens, det, reads, seen)
+        store.save(con, rec, rep, duration, screens, det, reads, seen, on_screen, after)
     for s in screens:
         print(f"game {s.moment} screen at {s.t:.0f}s: {s.home_goals}-{s.away_goals},",
               f"possession {s.value(gamestats.POSSESSION)}, {len(s.stats)} stats, coaches {s.coaches}")

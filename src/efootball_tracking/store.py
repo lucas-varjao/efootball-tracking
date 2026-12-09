@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from . import cards, hud
+from . import banners, cards, hud, postmatch
 from .gamestats import Screen
 from .lineup import Detected
 from .lineup_roles import pitch_xy
@@ -91,7 +91,8 @@ def _none(v):
 
 def save(con: sqlite3.Connection, rec: Recording, rep: Report, duration_s: float,
          screens: Sequence[Screen] = (), lineups: Detected | None = None,
-         clock: Sequence[hud.Read] = (), seen: dict[tuple[str, int], cards.Seen] | None = None) -> None:
+         clock: Sequence[hud.Read] = (), seen: dict[tuple[str, int], cards.Seen] | None = None,
+         on_screen: banners.Found | None = None, after: postmatch.Found | None = None) -> None:
     con.execute("BEGIN IMMEDIATE")
     try:
         con.execute("DELETE FROM matches WHERE id = ?", (rec.id,))
@@ -125,6 +126,7 @@ def save(con: sqlite3.Connection, rec: Recording, rep: Report, duration_s: float
         if lineups is not None:
             _save_lineups(con, rec.id, lineups, seen or {})
         _save_v4(con, rec.id, rep, clock)
+        _save_screens(con, rec.id, on_screen or banners.Found(), after or postmatch.Found())
         con.execute("COMMIT")
     except BaseException:
         con.execute("ROLLBACK")
@@ -188,3 +190,21 @@ def _save_lineups(con: sqlite3.Connection, match_id: str, det: Detected,
                     [(match_id, s.slot, s.instruction, s.player) for s in det.slots])
     con.executemany("INSERT OR IGNORE INTO lineup_changes VALUES (?, ?, ?, ?, ?)",
                     [(match_id, c.t, c.team, c.what, c.value) for c in det.changes])
+
+
+def _save_screens(con: sqlite3.Connection, match_id: str, on_screen: banners.Found,
+                  after: postmatch.Found) -> None:
+    con.executemany("INSERT INTO substitutions VALUES (?, ?, ?, ?, ?, ?, ?, ?)", [
+        (match_id, i, s.t, s.game_s, s.team, s.player_out, s.player_in, s.role)
+        for i, s in enumerate(sorted(on_screen.substitutions, key=lambda s: s.t))])
+    con.executemany("INSERT INTO incidents VALUES (?, ?, ?, ?, ?, ?, ?)", [
+        (match_id, i, n.t, n.game_s, n.kind, n.team, n.player)
+        for i, n in enumerate(sorted(on_screen.incidents, key=lambda n: n.t))])
+    idx: dict[str, int] = {}
+    rows = []
+    for r in after.ratings:
+        idx[r.team] = idx.get(r.team, 0) + 1
+        rows.append((match_id, r.team, idx[r.team], r.number, r.name, r.rating, int(r.motm)))
+    con.executemany("INSERT INTO player_ratings VALUES (?, ?, ?, ?, ?, ?, ?)", rows)
+    con.executemany("INSERT INTO goal_scorers VALUES (?, ?, ?, ?, ?, ?)", [
+        (match_id, i, g.team, g.t, g.minute, g.scorer) for i, g in enumerate(after.scorers)])

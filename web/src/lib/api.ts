@@ -143,6 +143,56 @@ export interface Report {
   shots: Shot[];
   /** Whole-match metrics by the team's score state; [] before they were computed. */
   state_metrics: StateMetric[];
+  /** In-play banners, time order; [] before they were read. */
+  substitutions: Substitution[];
+  incidents: Incident[];
+  /** Post-match ratings screen, per team in screen order; [] when not read. */
+  ratings: PlayerRating[];
+  /** Who scored each goal, time order; [] when not read. */
+  scorers: GoalScorer[];
+}
+
+/** From t_s on, player_in plays report role `role` of player_out. */
+export interface Substitution {
+  idx: number;
+  t_s: number;
+  game_s: number | null;
+  /** null when it could not be told. */
+  team: TeamKey | null;
+  player_out: string;
+  player_in: string;
+  role: number | null;
+}
+
+export type IncidentKind = 'yellow' | 'red' | 'injury' | 'injury_back';
+
+export interface Incident {
+  idx: number;
+  t_s: number;
+  game_s: number | null;
+  kind: IncidentKind;
+  team: TeamKey | null;
+  player: string;
+}
+
+export interface PlayerRating {
+  team: TeamKey;
+  idx: number;
+  number: number | null;
+  name: string;
+  rating: number;
+  /** Player of the match. */
+  motm: boolean;
+}
+
+export interface GoalScorer {
+  idx: number;
+  team: TeamKey;
+  /** The goal event's recording time; null when unknown. */
+  t_s: number | null;
+  /** As the game shows it: "29'", "45+1'". */
+  minute: string;
+  scorer: string;
 }
 
 export type ShotOutcome = 'goal' | 'saved' | 'off' | 'blocked';

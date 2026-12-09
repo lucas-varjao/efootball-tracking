@@ -189,6 +189,11 @@ type Report struct {
 	TeamMetrics  []TeamMetric       `json:"team_metrics"`
 	Shots        []Shot             `json:"shots"`
 	StateMetrics []StateMetric      `json:"state_metrics"`
+	// In-play banners and post-match screens (screens.go).
+	Substitutions []Substitution `json:"substitutions"`
+	Incidents     []Incident     `json:"incidents"`
+	Ratings       []PlayerRating `json:"ratings"`
+	Scorers       []GoalScorer   `json:"scorers"`
 }
 
 type Heatmap struct {
@@ -392,6 +397,9 @@ func (s *Store) Report(ctx context.Context, id string) (*Report, error) {
 		return nil, err
 	}
 	if r.StateMetrics, err = stateMetrics(ctx, tx, id); err != nil {
+		return nil, err
+	}
+	if err := readScreens(ctx, tx, id, r); err != nil {
 		return nil, err
 	}
 	return r, nil

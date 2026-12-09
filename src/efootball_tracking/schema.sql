@@ -324,3 +324,52 @@ CREATE TABLE IF NOT EXISTS state_metrics (
     PRIMARY KEY (match_id, team, state, phase, metric),
     FOREIGN KEY (match_id, team) REFERENCES teams (match_id, team) ON DELETE CASCADE
 ) STRICT;
+
+-- Version 8: in-play banners (banners.py), with the HUD clock when it was read.
+-- A substitution takes effect at its banner; the player who comes on takes the
+-- report role of the one who went off.
+CREATE TABLE IF NOT EXISTS substitutions (
+    match_id   TEXT NOT NULL REFERENCES matches (id) ON DELETE CASCADE,
+    idx        INTEGER NOT NULL,           -- 0.. in time order
+    t_s        REAL NOT NULL,              -- recording time of the banner
+    game_s     REAL,                       -- HUD clock then; NULL when not read
+    team       TEXT CHECK (team IN ('a', 'b')),          -- NULL when it could not be told
+    player_out TEXT NOT NULL,
+    player_in  TEXT NOT NULL,
+    role       INTEGER CHECK (role BETWEEN 1 AND 11),    -- report role of player_out; NULL when unknown
+    PRIMARY KEY (match_id, idx)
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS incidents (
+    match_id TEXT NOT NULL REFERENCES matches (id) ON DELETE CASCADE,
+    idx      INTEGER NOT NULL,             -- 0.. in time order
+    t_s      REAL NOT NULL,
+    game_s   REAL,
+    kind     TEXT NOT NULL CHECK (kind IN ('yellow', 'red', 'injury', 'injury_back')),
+    team     TEXT CHECK (team IN ('a', 'b')),
+    player   TEXT NOT NULL,
+    PRIMARY KEY (match_id, idx)
+) STRICT;
+
+-- Version 8: post-match screens (postmatch.py): the player ratings screen after
+-- the full-time stats, and the goal scorers the game shows after each goal.
+CREATE TABLE IF NOT EXISTS player_ratings (
+    match_id TEXT NOT NULL REFERENCES matches (id) ON DELETE CASCADE,
+    team     TEXT NOT NULL CHECK (team IN ('a', 'b')),
+    idx      INTEGER NOT NULL,             -- row order on the screen
+    number   INTEGER,                      -- shirt number
+    name     TEXT NOT NULL,
+    rating   REAL NOT NULL,
+    motm     INTEGER NOT NULL CHECK (motm IN (0, 1)),   -- the star: player of the match
+    PRIMARY KEY (match_id, team, idx)
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS goal_scorers (
+    match_id TEXT NOT NULL REFERENCES matches (id) ON DELETE CASCADE,
+    idx      INTEGER NOT NULL,             -- 0.. in time order
+    team     TEXT NOT NULL CHECK (team IN ('a', 'b')),
+    t_s      REAL,                         -- recording time of the goal (its `goal` event); NULL when unknown
+    minute   TEXT NOT NULL,                -- as the game shows it: "29'", "45+1'"
+    scorer   TEXT NOT NULL,
+    PRIMARY KEY (match_id, idx)
+) STRICT;
