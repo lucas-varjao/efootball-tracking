@@ -158,3 +158,19 @@ def test_team_metrics():
     # b passes in its own 60 % (x < 63): 1; a recoveries at x >= 42: 1.
     assert v[("a", 0, "ppda")] == 1.0
     assert np.isnan(v[("b", 2, "pass_accuracy")])
+    assert v[("a", 0, "fast_breaks")] == 0           # its box entry came after a restart
+
+
+def test_fast_breaks_count_recoveries_reaching_the_box_within_15_s():
+    def seq(k, how, t0):
+        return (k, "a", 1, 0, 0, t0, t0 + 30, how, "loss", 30, 34, 90, 34, 90, 0)
+
+    def entry(k, t):
+        return (0, t, 1, k, "a", "box_entry", 0, -1, 89.0, 34.0, np.nan, np.nan)
+
+    s = pd.DataFrame([seq(0, "recovery", 0.0), seq(1, "recovery", 100.0), seq(2, "restart", 200.0),
+                      seq(3, "recovery", 300.0)], columns=events.SEQ_COLS)
+    e = pd.DataFrame([entry(0, 14.0), entry(1, 116.0), entry(2, 205.0)], columns=events.EVENT_COLS)
+    none = pd.DataFrame(columns=events.EVENT_COLS)
+    assert events.team_values(e, none, s, np.array([]))["fast_breaks"] == 1
+    assert events.team_values(none, none, s.iloc[:0], np.array([]))["fast_breaks"] == 0

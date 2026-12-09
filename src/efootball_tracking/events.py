@@ -79,6 +79,7 @@ METRICS = {
     "seq_passes": "mean completed passes per sequence",
     "seq_s": "mean sequence duration (s)",
     "ppda": "opponent passes in their own 60 % (x < 63 for them) per recovery of ours there",
+    "fast_breaks": "sequences started by a recovery whose ball enters the opponent's box within FAST_BREAK_S",
 }
 
 # Tuned on the two full matches against the game's stats screens: with 4 m,
@@ -93,6 +94,7 @@ SHOT_FROM_X = 70.0      # m, a shot is released from here or closer to goal
 SHOT_MOUTH_M = 7.0      # m from the goal centre at which a shot's line crosses the goal line
 PROGRESSIVE_M = 10.0
 OWN_60_X = 63.0
+FAST_BREAK_S = 15.0     # s from a recovery to the ball entering the opponent's box
 
 EVENT_COLS = ["frame", "t", "half", "seq", "team", "type", "slot", "to_slot",
               "x", "y", "end_x", "end_y"]
@@ -101,7 +103,7 @@ SEQ_COLS = ["seq", "team", "half", "frame_start", "frame_end", "t_start", "t_end
 
 
 @dataclass
-class _Match:
+class Match:
     """Per-frame arrays (index = row of `ball`) shared by the detectors."""
     fps: float
     fr: np.ndarray
@@ -181,7 +183,7 @@ def _kickoffs(players: pd.DataFrame, fr: np.ndarray, starts: np.ndarray, a_left:
     return out
 
 
-def _is_shot(m: _Match, team: str, r: int, b: int) -> bool:
+def _is_shot(m: Match, team: str, r: int, b: int) -> bool:
     """The ball released at r and won by the other team at b was a shot the goalkeeper held."""
     rx, ry = m.norm(team, r)
     ex, ey = m.norm(team, b)
@@ -197,7 +199,7 @@ def _is_shot(m: _Match, team: str, r: int, b: int) -> bool:
     return m.owner[b] == 11 * k + int(np.nanargmax(xs))
 
 
-def _passes(m: _Match, seq: int, team: str, lo: int, b: int) -> tuple[list, np.ndarray]:
+def _passes(m: Match, seq: int, team: str, lo: int, b: int) -> tuple[list, np.ndarray]:
     """Completed passes of `team` among its touches in frames [lo, b), and those touches."""
     ti = TEAMS.index(team)
     own = np.flatnonzero((m.tf < b) & (m.tl >= lo) & (m.tc // 11 == ti))
@@ -209,7 +211,7 @@ def _passes(m: _Match, seq: int, team: str, lo: int, b: int) -> tuple[list, np.n
     return out, own
 
 
-def _lost(m: _Match, seq: int, team: str, own: np.ndarray, b: int) -> list:
+def _lost(m: Match, seq: int, team: str, own: np.ndarray, b: int) -> list:
     """How `team` lost the ball to the other team at b: pass_lost, loss, or nothing for a held shot."""
     if not len(own):
         return [m.event(b, seq, team, "loss")]
@@ -221,7 +223,7 @@ def _lost(m: _Match, seq: int, team: str, own: np.ndarray, b: int) -> list:
     return [m.event(r, seq, team, "pass_lost", slot, end=b)]
 
 
-def _entries(m: _Match, seq: int, team: str, a: int, b: int, own: np.ndarray) -> tuple[list, np.ndarray]:
+def _entries(m: Match, seq: int, team: str, a: int, b: int, own: np.ndarray) -> tuple[list, np.ndarray]:
     xs, ys = m.norm(team, np.arange(a, b))
     out = []
     for kind, inside in (("final_third_entry", xs >= FINAL_THIRD_X),
@@ -234,16 +236,24 @@ def _entries(m: _Match, seq: int, team: str, a: int, b: int, own: np.ndarray) ->
     return out, xs
 
 
-def detect(players: pd.DataFrame, ball: pd.DataFrame, poss: pd.DataFrame, dead: pd.DataFrame,
-           ctx: pd.DataFrame, fps: float) -> tuple[pd.DataFrame, pd.DataFrame]:
+def match(players: pd.DataFrame, ball: pd.DataFrame, poss: pd.DataFrame, dead: pd.DataFrame,
+          ctx: pd.DataFrame, fps: float) -> Match:
+    """Per-frame ball, players, owners and touches (detect's inputs; shots.py reuses it)."""
     fr = ball["frame"].to_numpy()
     seg = ball["segment"].to_numpy()
     dd = dead["dead"].to_numpy().astype(bool)
     gx, gy = states.player_grid(players, fr)
     owner = _owners(gx, gy, ball, poss, dd, fps)
-    m = _Match(fps, fr, seg, ctx["half"].to_numpy().astype(int), ctx["a_left"].to_numpy().astype(bool),
-               _filled(ball["x"].to_numpy(), seg), _filled(ball["y"].to_numpy(), seg),
-               gx, gy, owner, *_touches(owner, seg))
+    return Match(fps, fr, seg, ctx["half"].to_numpy().astype(int), ctx["a_left"].to_numpy().astype(bool),
+                 _filled(ball["x"].to_numpy(), seg), _filled(ball["y"].to_numpy(), seg),
+                 gx, gy, owner, *_touches(owner, seg))
+
+
+def detect(players: pd.DataFrame, ball: pd.DataFrame, poss: pd.DataFrame, dead: pd.DataFrame,
+           ctx: pd.DataFrame, fps: float) -> tuple[pd.DataFrame, pd.DataFrame]:
+    m = match(players, ball, poss, dead, ctx, fps)
+    fr, seg, owner = m.fr, m.seg, m.owner
+    dd = dead["dead"].to_numpy().astype(bool)
     team = states.in_play_team(players, ball, poss, dd, fps)
     n = len(fr)
     idx = np.arange(n)
@@ -298,6 +308,10 @@ def team_values(e: pd.DataFrame, opp: pd.DataFrame, s: pd.DataFrame, rec_t: np.n
     won_back = [bool(((rec_t > t) & (rec_t <= t + COUNTERPRESS_S)).any()) for t in lost["t"]]
     opp_build = int((opp["type"].isin(["pass", "pass_lost"]) & (opp["x"] < OWN_60_X)).sum())
     high_rec = int((rec["x"] >= PITCH_M[0] - OWN_60_X).sum())
+    entered = e[kind == "box_entry"].groupby("seq")["t"].min()
+    after_rec = s[s["start_how"] == "recovery"].set_index("seq")["t_start"]
+    fast = int(((entered.reindex(after_rec.index) - after_rec) <= FAST_BREAK_S).sum())
+
     def mean(v) -> float:
         return float(np.mean(v)) if len(v) else np.nan
 
@@ -317,6 +331,7 @@ def team_values(e: pd.DataFrame, opp: pd.DataFrame, s: pd.DataFrame, rec_t: np.n
         "seq_passes": mean(s["passes"]),
         "seq_s": mean(s["t_end"] - s["t_start"]),
         "ppda": opp_build / high_rec if high_rec else np.nan,
+        "fast_breaks": fast,
     }
 
 
